@@ -110,6 +110,38 @@ def test_clojure_definition_captures() -> None:
     assert meta_qualified["atom.name"] == {"state"}
 
 
+def test_python_import_captures() -> None:
+    """import-as, relative imports, parenthesized imports, and import * are captured."""
+    source = """
+import os
+import numpy as np
+from os import path
+from os.path import join as j
+from . import helper
+from .pkg import name
+from ..pkg import name as alias
+from os import (
+    path as p,
+    sep,
+)
+from os import *
+from . import *
+"""
+    found = _captures("python", source, ["imports"])
+    statements = found["import"]
+    assert any(item.startswith("import numpy as np") for item in statements)
+    assert any(item.startswith("from . import helper") for item in statements)
+    assert any(item.startswith("from .pkg import name") for item in statements)
+    assert any("from ..pkg import name as alias" in item for item in statements)
+    assert any(item.startswith("from os import (") for item in statements)
+    assert any(item.startswith("from os import *") for item in statements)
+    assert any(item.startswith("from . import *") for item in statements)
+    assert found["import.module"] == {"os", "numpy"}
+    assert {".", ".pkg", "..pkg", "os", "os.path"} <= found["import.from"]
+    assert {"path", "join", "helper", "name", "sep", "*"} <= found["import.item"]
+    assert {"np", "j", "alias", "p"} <= found["import.alias"]
+
+
 def test_javascript_import_captures() -> None:
     source = "import { a as b, c } from './x';\nimport * as ns from './y';\nimport d from './z';\nimport './side';\n"
     found = _captures("javascript", source, ["imports"])

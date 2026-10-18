@@ -16,16 +16,24 @@ TEMPLATES = {
         (import_statement
             name: (dotted_name) @import.module) @import
 
+        (import_statement
+            name: (aliased_import
+                name: (dotted_name) @import.module
+                alias: (identifier) @import.alias)) @import
+
         (import_from_statement
-            module_name: (dotted_name) @import.from
+            module_name: [(dotted_name) (relative_import)] @import.from
             name: (dotted_name) @import.item) @import
 
-        ;; Handle aliased imports with 'as' keyword
         (import_from_statement
-            module_name: (dotted_name) @import.from
+            module_name: [(dotted_name) (relative_import)] @import.from
             name: (aliased_import
                 name: (dotted_name) @import.item
                 alias: (identifier) @import.alias)) @import
+
+        (import_from_statement
+            module_name: [(dotted_name) (relative_import)] @import.from
+            (wildcard_import) @import.item) @import
     """,
     "function_calls": """
         (call
