@@ -120,6 +120,25 @@ def test_list_project_files_with_pattern(test_project):
     assert test_project["files"]["empty"] not in python_files
 
 
+def test_max_depth_honors_the_glob_and_keeps_shallower_files(tmp_path: Path) -> None:
+    """Depth 0 still applies the glob, and a positive depth keeps shallower matches."""
+    (tmp_path / "root.py").write_text("x = 1\n")
+    (tmp_path / "root.txt").write_text("x\n")
+    (tmp_path / "nested").mkdir()
+    (tmp_path / "nested" / "child.py").write_text("y = 1\n")
+    (tmp_path / "nested" / "deep").mkdir()
+    (tmp_path / "nested" / "deep" / "leaf.py").write_text("z = 1\n")
+    project = type("Project", (), {"root_path": tmp_path})()
+
+    assert list_project_files(project, pattern="**/*.py", max_depth=0) == ["root.py"]
+    assert list_project_files(project, pattern="**/*.py", max_depth=1) == ["nested/child.py", "root.py"]
+    assert list_project_files(project, pattern="**/*.py", max_depth=2) == [
+        "nested/child.py",
+        "nested/deep/leaf.py",
+        "root.py",
+    ]
+
+
 def test_list_project_files_with_max_depth(test_project):
     """Test list_project_files with max_depth parameter."""
     # Get project object

@@ -28,46 +28,27 @@ def list_project_files(
         List of relative file paths
     """
     root = project.root_path
-    pattern = pattern or "**/*"
+    pattern = (pattern or "**/*").removeprefix("/")
     files = []
-
-    # Handle max_depth=0 specially to avoid glob patterns with /*
-    if max_depth == 0:
-        # For max_depth=0, only list files directly in root directory
-        for path in root.iterdir():
-            if path.is_file():
-                # Skip files that don't match extension filter
-                if filter_extensions and path.suffix.lower()[1:] not in filter_extensions:
-                    continue
-
-                # Get path relative to project root
-                rel_path = path.relative_to(root)
-                files.append(str(rel_path))
-
-        return sorted(files)
-
-    # Handle max depth for glob pattern for max_depth > 0
-    if max_depth is not None and max_depth > 0 and "**" in pattern:
-        parts = pattern.split("**")
-        if len(parts) == 2:
-            pattern = f"{parts[0]}{'*/' * max_depth}{parts[1]}"
-
-    # Ensure pattern doesn't start with / to avoid NotImplementedError
-    pattern = pattern.removeprefix("/")
 
     # Convert extensions to lowercase for case-insensitive matching
     if filter_extensions:
         filter_extensions = [ext.lower() for ext in filter_extensions]
 
     for path in root.glob(pattern):
-        if path.is_file():
-            # Skip files that don't match extension filter
-            if filter_extensions and path.suffix.lower()[1:] not in filter_extensions:
-                continue
+        if not path.is_file():
+            continue
 
-            # Get path relative to project root
-            rel_path = path.relative_to(root)
-            files.append(str(rel_path))
+        rel_path = path.relative_to(root)
+        # A positive depth keeps every match up to that depth. Depth 0 is the root.
+        # Rewriting ** to exactly that many */ segments dropped the shallower files,
+        # and iterdir at depth 0 ignored the glob.
+        if max_depth is not None and len(rel_path.parts) - 1 > max_depth:
+            continue
+        if filter_extensions and path.suffix.lower()[1:] not in filter_extensions:
+            continue
+
+        files.append(str(rel_path))
 
     return sorted(files)
 
