@@ -121,8 +121,9 @@ def test_import_failure_cached_and_pack_miss_raises(monkeypatch):
     ctor.assert_not_called()
 
 
-def test_config_round_trip(monkeypatch, tmp_path):
-    monkeypatch.setenv("MCP_TS_CONFIG_PATH", str(tmp_path / "missing.yaml"))
+def test_config_round_trip(monkeypatch):
+    monkeypatch.delenv("MCP_TS_CONFIG_PATH", raising=False)
+    monkeypatch.setattr("mcp_server_tree_sitter.config.get_default_config_path", lambda: None)
     for name in (
         "MCP_TS_LANGUAGE_PREFER_INSTALLED_GRAMMARS",
         "MCP_TS_LANGUAGE_PREFERRED_LANGUAGES",

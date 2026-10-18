@@ -21,7 +21,9 @@ from mcp_server_tree_sitter.server import (
 
 def _isolate_config(monkeypatch, tmp_path):
     """Keep the test off the user's config file and service environment."""
-    monkeypatch.setenv("MCP_TS_CONFIG_PATH", str(tmp_path / "missing.yaml"))
+    del tmp_path
+    monkeypatch.delenv("MCP_TS_CONFIG_PATH", raising=False)
+    monkeypatch.setattr("mcp_server_tree_sitter.config.get_default_config_path", lambda: None)
     for key in list(os.environ):
         if key.startswith("MCP_TS_SERVICE"):
             monkeypatch.delenv(key, raising=False)

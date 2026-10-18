@@ -14,7 +14,8 @@ The precedence order for configuration is:
 import logging
 import os
 from pathlib import Path
-from typing import Any, Literal
+from types import UnionType
+from typing import Any, Literal, Union, get_args, get_origin
 
 import yaml
 from pydantic import BaseModel, Field
@@ -91,8 +92,7 @@ class ServerConfig(BaseModel):
         logger = logging.getLogger(__name__)
         config_path = Path(path)
         if not config_path.exists():
-            logger.warning(f"Config file does not exist: {path}")
-            return cls()
+            raise FileNotFoundError(f"Config file does not exist: {path}")
 
         try:
             with open(config_path) as f:
@@ -115,7 +115,7 @@ class ServerConfig(BaseModel):
             return config
         except Exception:
             logger.exception(f"Error loading configuration from {path}")
-            return cls()
+            raise
 
     @classmethod
     def from_env(cls) -> "ServerConfig":
@@ -174,7 +174,7 @@ def update_config_from_env(config: ServerConfig) -> None:
             # Top-level setting
             if hasattr(config, setting):
                 orig_value = getattr(config, setting)
-                new_value = _convert_value(env_value, orig_value)
+                new_value = _convert_value(env_value, orig_value, _field_annotation(config, setting))
                 setattr(config, setting, new_value)
                 logger.debug(f"Applied environment variable {env_name} to {setting}: {orig_value} -> {new_value}")
             else:
@@ -185,7 +185,7 @@ def update_config_from_env(config: ServerConfig) -> None:
             if hasattr(section_obj, setting):
                 # Convert the value to the appropriate type
                 orig_value = getattr(section_obj, setting)
-                new_value = _convert_value(env_value, orig_value)
+                new_value = _convert_value(env_value, orig_value, _field_annotation(section_obj, setting))
                 setattr(section_obj, setting, new_value)
                 logger.debug(
                     f"Applied environment variable {env_name} to {section}.{setting}: {orig_value} -> {new_value}"
@@ -194,34 +194,52 @@ def update_config_from_env(config: ServerConfig) -> None:
                 logger.warning(f"Unknown setting {setting} in section {section} from environment variable {env_name}")
 
 
-def _convert_value(value_str: str, current_value: Any) -> Any:
-    """Convert string value from environment variable to the appropriate type.
+def _field_annotation(model: Any, name: str) -> Any:
+    """Return the declared type of a config field."""
+    field = type(model).model_fields.get(name)
+    if field is None:
+        return type(getattr(model, name))
+    return field.annotation
+
+
+def _unwrap_annotation(annotation: Any) -> Any:
+    """Drop None from an optional annotation so the remaining type drives conversion."""
+    origin = get_origin(annotation)
+    if origin not in (Union, UnionType):
+        return annotation
+    args = [arg for arg in get_args(annotation) if arg is not type(None)]
+    if len(args) == 1:
+        return args[0]
+    return annotation
+
+
+def _convert_value(value_str: str, current_value: Any, annotation: Any) -> Any:
+    """Convert an environment string using the field annotation, not the current value.
 
     Args:
         value_str: The string value from the environment variable
-        current_value: The current value to determine the type
+        current_value: The value kept when conversion fails
+        annotation: The field's declared type
 
     Returns:
-        The converted value with the appropriate type, or the original value if conversion fails
+        The converted value, or the current value if conversion fails
     """
     logger = logging.getLogger(__name__)
+    target = _unwrap_annotation(annotation)
+    origin = get_origin(target)
 
-    # Handle different types
     try:
-        if isinstance(current_value, bool):
+        if target is bool:
             return value_str.lower() in ("true", "yes", "1", "y", "t", "on")
-        if isinstance(current_value, int):
+        if target is int:
             return int(value_str)
-        if isinstance(current_value, float):
+        if target is float:
             return float(value_str)
-        if isinstance(current_value, list):
-            # Convert comma-separated string to list
+        if origin is list or target is list:
             return [item.strip() for item in value_str.split(",")]
-        # Default to string
         return value_str
     except (ValueError, TypeError) as e:
-        # If conversion fails, log a warning and return the original value
-        logger.warning(f"Failed to convert value '{value_str}' to type {type(current_value).__name__}: {e}")
+        logger.warning(f"Failed to convert value '{value_str}' to type {getattr(target, '__name__', target)}: {e}")
         return current_value
 
 
@@ -241,17 +259,21 @@ class ConfigurationManager:
         # Auto-discover and load YAML config from env var or default path
         config_path = os.environ.get("MCP_TS_CONFIG_PATH")
         if config_path:
-            path_to_load: Path | None = Path(config_path)
-        else:
-            path_to_load = get_default_config_path()
-
-        if path_to_load and path_to_load.exists():
+            path_to_load = Path(config_path)
+            if not path_to_load.exists():
+                raise FileNotFoundError(f"Config file does not exist: {config_path}")
             self._logger.info(f"Auto-loading configuration from {path_to_load}")
-            try:
-                new_config = ServerConfig.from_file(str(path_to_load))
-                update_config_from_new(self._config, new_config)
-            except Exception:
-                self._logger.exception(f"Error auto-loading configuration from {path_to_load}")
+            new_config = ServerConfig.from_file(str(path_to_load))
+            update_config_from_new(self._config, new_config)
+        else:
+            default_path = get_default_config_path()
+            if default_path is not None and default_path.exists():
+                self._logger.info(f"Auto-loading configuration from {default_path}")
+                try:
+                    new_config = ServerConfig.from_file(str(default_path))
+                    update_config_from_new(self._config, new_config)
+                except Exception:
+                    self._logger.exception(f"Error auto-loading configuration from {default_path}")
 
         # Apply environment variables (highest precedence)
         update_config_from_env(self._config)
@@ -270,8 +292,7 @@ class ConfigurationManager:
         self._logger.info(f"Path exists: {config_path.exists()}")
 
         if not config_path.exists():
-            self._logger.error(f"Config file does not exist: {path}")
-            return self._config
+            raise FileNotFoundError(f"Config file does not exist: {path}")
 
         try:
             with open(config_path) as f:
@@ -279,8 +300,7 @@ class ConfigurationManager:
                 self._logger.info(f"YAML File content:\n{file_content}")
                 # Check if file content is empty
                 if not file_content.strip():
-                    self._logger.error(f"Config file is empty: {path}")
-                    return self._config
+                    raise ValueError(f"Config file is empty: {path}")
 
                 # Try to parse YAML
                 config_data = yaml.safe_load(file_content)
@@ -289,8 +309,7 @@ class ConfigurationManager:
             self._logger.info(f"Loaded config data: {config_data}")
 
             if config_data is None:
-                self._logger.error(f"Config file is empty or contains only comments: {path}")
-                return self._config
+                raise ValueError(f"Config file is empty or contains only comments: {path}")
 
             # Debug output before update
             self._logger.info(
@@ -300,8 +319,7 @@ class ConfigurationManager:
 
             # Better error handling for invalid YAML data
             if not isinstance(config_data, dict):
-                self._logger.error(f"YAML data is not a dictionary: {type(config_data)}")
-                return self._config
+                raise TypeError(f"YAML data is not a dictionary: {type(config_data)}")
 
             # Log the YAML structure
             self._logger.info(f"YAML structure: {list(config_data.keys()) if config_data else 'None'}")
@@ -317,7 +335,7 @@ class ConfigurationManager:
                 )
             except Exception:
                 self._logger.exception("Error creating ServerConfig from YAML data")
-                return self._config
+                raise
 
             # Instead of simply replacing config object, use update_config_from_new to ensure
             # all attributes are copied correctly (similar to how load_config function works)
@@ -370,7 +388,7 @@ class ConfigurationManager:
 
         except Exception:
             self._logger.exception(f"Error loading configuration from {path}")
-            return self._config
+            raise
 
     def update_value(self, path: str, value: Any) -> None:
         """Update a specific configuration value by dot-notation path."""
@@ -469,6 +487,7 @@ def load_config(config_path: str | None = None) -> ServerConfig:
     # Determine which config path to use
     path_to_load = None
 
+    explicit_path = config_path is not None or bool(os.environ.get("MCP_TS_CONFIG_PATH"))
     if config_path:
         # Use explicitly provided path
         path_to_load = Path(config_path)
@@ -483,6 +502,9 @@ def load_config(config_path: str | None = None) -> ServerConfig:
         if default_path:
             path_to_load = default_path
             logger.info(f"Using default configuration from {path_to_load}")
+
+    if path_to_load and not path_to_load.exists() and explicit_path:
+        raise FileNotFoundError(f"Config file does not exist: {path_to_load}")
 
     # Load configuration from the determined path
     if path_to_load and path_to_load.exists():
@@ -518,6 +540,8 @@ def load_config(config_path: str | None = None) -> ServerConfig:
 
         except Exception:
             logger.exception(f"Error loading configuration from {path_to_load}")
+            if explicit_path:
+                raise
 
     # Apply environment variables to configuration
     # This ensures that environment variables have the highest precedence

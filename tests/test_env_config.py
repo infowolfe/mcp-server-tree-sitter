@@ -5,8 +5,9 @@ import tempfile
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
-from mcp_server_tree_sitter.config import ConfigurationManager
+from mcp_server_tree_sitter.config import ConfigurationManager, ServerConfig, load_config
 
 
 @pytest.fixture
@@ -89,3 +90,78 @@ def test_invalid_env_var_handling(monkeypatch):
 
     # The default value should be used
     assert cfg.cache.max_size_mb == 100, "Invalid values should fall back to defaults"
+
+
+def _hide_user_config(monkeypatch):
+    """Stay off a real config file without pointing at a missing path."""
+    monkeypatch.delenv("MCP_TS_CONFIG_PATH", raising=False)
+    monkeypatch.setattr("mcp_server_tree_sitter.config.get_default_config_path", lambda: None)
+
+
+def test_missing_config_path_raises(monkeypatch, tmp_path):
+    """A set MCP_TS_CONFIG_PATH that is missing fails startup."""
+    monkeypatch.setenv("MCP_TS_CONFIG_PATH", str(tmp_path / "missing.yaml"))
+    with pytest.raises(FileNotFoundError):
+        ConfigurationManager()
+
+
+def test_invalid_config_path_raises(monkeypatch, tmp_path):
+    """A set MCP_TS_CONFIG_PATH that is not valid YAML fails startup."""
+    path = tmp_path / "broken.yaml"
+    path.write_text("cache: [\n", encoding="utf-8")
+    monkeypatch.setenv("MCP_TS_CONFIG_PATH", str(path))
+    with pytest.raises(yaml.YAMLError):
+        ConfigurationManager()
+
+
+def test_invalid_config_schema_raises(monkeypatch, tmp_path):
+    """A set MCP_TS_CONFIG_PATH that does not match the model fails startup."""
+    path = tmp_path / "schema.yaml"
+    path.write_text("cache: 1\n", encoding="utf-8")
+    monkeypatch.setenv("MCP_TS_CONFIG_PATH", str(path))
+    with pytest.raises(ValidationError):
+        ConfigurationManager()
+
+
+def test_allowed_extensions_env_is_a_list(monkeypatch):
+    """A list field that starts as None is stored as a list."""
+    _hide_user_config(monkeypatch)
+    monkeypatch.setenv("MCP_TS_SECURITY__ALLOWED_EXTENSIONS", "py,js")
+    allowed = ConfigurationManager().get_config().security.allowed_extensions
+    assert allowed == ["py", "js"]
+    assert "y" not in allowed
+
+
+def test_load_from_file_missing_raises(monkeypatch, tmp_path):
+    """load_from_file of a missing path raises."""
+    _hide_user_config(monkeypatch)
+    manager = ConfigurationManager()
+    with pytest.raises(FileNotFoundError):
+        manager.load_from_file(tmp_path / "missing.yaml")
+
+
+def test_from_file_missing_raises(tmp_path):
+    """ServerConfig.from_file of a missing path raises."""
+    with pytest.raises(FileNotFoundError):
+        ServerConfig.from_file(str(tmp_path / "missing.yaml"))
+
+
+def test_load_config_explicit_missing_raises(monkeypatch, tmp_path):
+    """An explicit missing path fails load_config."""
+    monkeypatch.delenv("MCP_TS_CONFIG_PATH", raising=False)
+    with pytest.raises(FileNotFoundError):
+        load_config(str(tmp_path / "missing.yaml"))
+
+
+def test_load_config_env_missing_raises(monkeypatch, tmp_path):
+    """A set MCP_TS_CONFIG_PATH that is missing fails load_config."""
+    monkeypatch.setenv("MCP_TS_CONFIG_PATH", str(tmp_path / "missing.yaml"))
+    with pytest.raises(FileNotFoundError):
+        load_config()
+
+
+def test_absent_default_config_does_not_raise(monkeypatch):
+    """A missing default config path stays quiet."""
+    _hide_user_config(monkeypatch)
+    manager = ConfigurationManager()
+    assert manager.get_config().cache.max_size_mb == 100

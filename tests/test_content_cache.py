@@ -160,9 +160,10 @@ def test_disabled_cache_does_not_write(tmp_path):
     assert _result_files(tmp_path) == []
 
 
-def test_container_starts_with_config_cache_enabled(monkeypatch, tmp_path):
+def test_container_starts_with_config_cache_enabled(monkeypatch):
     """A new container copies cache.enabled onto both caches at construction."""
-    monkeypatch.setenv("MCP_TS_CONFIG_PATH", str(tmp_path / "missing.yaml"))
+    monkeypatch.delenv("MCP_TS_CONFIG_PATH", raising=False)
+    monkeypatch.setattr("mcp_server_tree_sitter.config.get_default_config_path", lambda: None)
     monkeypatch.setenv("MCP_TS_CACHE_ENABLED", "false")
     from mcp_server_tree_sitter.di import DependencyContainer
 
