@@ -16,6 +16,10 @@ def test_project():
     with tempfile.TemporaryDirectory() as temp_dir:
         project_path = Path(temp_dir)
 
+        # A marker keeps this directory as the project root. Without one,
+        # discovery walks up to a parent that has its own marker.
+        (project_path / "pyproject.toml").write_text("")
+
         # Create multiple files to test cache capacity
         for i in range(10):
             test_file = project_path / f"file{i}.py"
@@ -158,31 +162,19 @@ def test_cache_eviction_policy(test_project):
             tree_cache = get_tree_cache()
             assert len(tree_cache.cache) < 5, "Cache should have evicted some entries"
 
-            # Check that earlier entries were evicted (oldest first policy)
+            # The files this test inserted are large_evict0.py through large_evict4.py.
+            # 0.006 MB holds one of them. Oldest entries leave first.
             project_registry = get_project_registry()
             project = project_registry.get_project(test_project["name"])
             language_registry = get_language_registry()
-            language = language_registry.language_for_file("file0.py")
+            present = []
+            for i in range(5):
+                name = f"large_evict{i}.py"
+                language = language_registry.language_for_file(name)
+                cached = original_get(project.get_file_path(name), language)
+                present.append(cached is not None)
 
-            # Check if the first file is still in cache
-            file0_path = project.get_file_path("file0.py")
-            cached_file0 = original_get(file0_path, language)
-
-            # Check if the last file is in cache
-            file4_path = project.get_file_path("file4.py")
-            cached_file4 = original_get(file4_path, language)
-
-            # Assert that later entries are more likely to be in cache
-            # We can't make a 100% guarantee due to size differences,
-            # but we can check the general pattern
-            if cached_file0 is None and cached_file4 is not None:
-                assert True, "Eviction policy is working as expected"
-            elif cached_file0 is not None and cached_file4 is not None:
-                assert True, "Both files in cache, can't verify eviction policy"
-            elif cached_file0 is None and cached_file4 is None:
-                assert True, "Both files evicted, can't verify eviction policy"
-            else:  # cached_file0 is not None and cached_file4 is None
-                pytest.fail("Unexpected cache state: older entry present but newer missing")
+            assert present == [False, False, False, False, True]
 
         finally:
             # Restore original method
