@@ -7,6 +7,7 @@ import pytest
 
 from mcp_server_tree_sitter.utils.tree_sitter_helpers import (
     create_edit,
+    cursor_walk_tree,
     edit_tree,
     find_all_descendants,
     get_changed_ranges,
@@ -431,3 +432,20 @@ def test_parse_file_without_language(test_files):
     assert isinstance(source, bytes)
     assert len(source) > 0
     assert tree.root_node.type == "module"  # Python tree
+
+
+def test_cursor_walk_reports_field_names() -> None:
+    """A child reached by the cursor keeps the field name from its parent."""
+    from tree_sitter_language_pack import get_parser
+
+    tree = get_parser("python").parse(b"def f(x):\n    return x\n")
+    seen: list[tuple[str, str]] = []
+
+    def visit(node: Any, field_name: str | None, _depth: int) -> bool:
+        if node is not None and field_name is not None:
+            seen.append((node.type, field_name))
+        return True
+
+    cursor_walk_tree(tree.root_node, visit)
+    assert ("identifier", "name") in seen
+    assert ("parameters", "parameters") in seen

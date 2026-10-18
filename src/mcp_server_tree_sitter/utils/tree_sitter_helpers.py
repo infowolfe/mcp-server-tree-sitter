@@ -258,6 +258,21 @@ def walk_tree(node: Node) -> TreeCursor:
     return ensure_cursor(cursor)
 
 
+def field_name_of(node: Node) -> str | None:
+    """Return the field name of ``node`` on its parent.
+
+    ``children_by_field_name`` is a method on tree-sitter 0.26, so treating
+    it as a mapping leaves the field name empty.
+    """
+    parent = node.parent
+    if parent is None:
+        return None
+    for index, child in enumerate(parent.children):
+        if child.id == node.id:
+            return parent.field_name_for_child(index)
+    return None
+
+
 def cursor_walk_tree(node: Node, visit_fn: Callable[[Node | None, str | None, int], bool]) -> None:
     """Walk a tree using cursor for efficiency.
 
@@ -277,15 +292,7 @@ def cursor_walk_tree(node: Node, visit_fn: Callable[[Node | None, str | None, in
         depth += 1
 
         while True:
-            # Get field name if available
-            field_name = None
-            if cursor.node and cursor.node.parent:
-                parent_field_names = getattr(cursor.node.parent, "children_by_field_name", {})
-                if hasattr(parent_field_names, "items"):
-                    for name, nodes in parent_field_names.items():
-                        if cursor.node in nodes:
-                            field_name = name
-                            break
+            field_name = field_name_of(cursor.node) if cursor.node is not None else None
 
             if visit_fn(cursor.node, field_name, depth) and cursor.goto_first_child():
                 depth += 1
