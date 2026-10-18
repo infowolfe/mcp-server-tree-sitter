@@ -11,6 +11,9 @@ from typing import Any
 
 import pytest
 
+from mcp_server_tree_sitter.di import get_container
+from mcp_server_tree_sitter.models.project import Project
+from mcp_server_tree_sitter.tools.search import query_code
 from tests.test_helpers import register_project_tool, run_query
 
 
@@ -230,57 +233,33 @@ def test_direct_query_with_language_pack() -> None:
         pytest.skip(f"Skipping test due to import error: {e!s}")
 
 
-def test_query_result_structure_transformation() -> None:
-    """Test the transformation of native tree-sitter query results to MCP format."""
-    # Mock the native tree-sitter query result structure
-    # This helps verify result transformation is correct
+def test_query_result_structure_transformation(tmp_path: Path) -> None:
+    """query_code returns file, capture, start, end, and text."""
+    (tmp_path / "a.py").write_text("def hello():\n    return 1\n")
+    project = Project("query-shape", tmp_path)
+    container = get_container()
 
-    # Create a function to transform mock tree-sitter query results to expected MCP format
-    def transform_query_results(ts_results) -> list[dict[str, Any]]:
-        """Transform tree-sitter query results to MCP format."""
-        # Implement a simplified version of what the actual transformation might be
-        mcp_results = []
+    results = query_code(
+        project,
+        "(function_definition name: (identifier) @name) @function",
+        container.language_registry,
+        container.tree_cache,
+        file_path="a.py",
+        language="python",
+    )
 
-        for node, capture_name in ts_results:
-            mcp_results.append(
-                {
-                    "capture": capture_name,
-                    "type": node.get("type"),
-                    "text": node.get("text"),
-                    "start_point": node.get("start_point"),
-                    "end_point": node.get("end_point"),
-                }
-            )
+    by_capture = {item["capture"]: item for item in results}
+    assert set(by_capture) == {"name", "function"}
 
-        return mcp_results
-
-    # Create mock tree-sitter query results
-    mock_ts_results = [
-        (
-            {
-                "type": "identifier",
-                "text": "hello",
-                "start_point": {"row": 0, "column": 4},
-                "end_point": {"row": 0, "column": 9},
-            },
-            "name",
-        ),
-        (
-            {
-                "type": "function_definition",
-                "text": "def hello(): print('world')",
-                "start_point": {"row": 0, "column": 0},
-                "end_point": {"row": 0, "column": 28},
-            },
-            "function",
-        ),
-    ]
-
-    # Transform the results
-    mcp_results = transform_query_results(mock_ts_results)
-
-    # Verify the transformed structure
-    assert len(mcp_results) == 2, "Should have 2 transformed results"
-    assert mcp_results[0]["capture"] == "name", "First capture should be 'name'"
-    assert mcp_results[0]["text"] == "hello", "First capture should have text 'hello'"
-    assert mcp_results[1]["capture"] == "function", "Second capture should be 'function'"
+    name = by_capture["name"]
+    function = by_capture["function"]
+    assert set(name) == {"file", "capture", "start", "end", "text"}
+    assert set(function) == {"file", "capture", "start", "end", "text"}
+    assert name["file"] == "a.py"
+    assert name["text"] == "hello"
+    assert name["start"] == {"row": 0, "column": 4}
+    assert name["end"] == {"row": 0, "column": 9}
+    assert function["file"] == "a.py"
+    assert function["text"] == "def hello():\n    return 1"
+    assert function["start"] == {"row": 0, "column": 0}
+    assert function["end"] == {"row": 1, "column": 12}
