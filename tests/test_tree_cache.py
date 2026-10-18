@@ -57,6 +57,60 @@ def test_get_and_put_do_not_share_the_stored_tree(tmp_path, monkeypatch):
     assert again[0].root_node.end_byte == original_end
 
 
+def _cache_with_limit(monkeypatch, max_size_mb: float) -> TreeCache:
+    """A cache whose size limit does not come from process config."""
+    cache = TreeCache(max_size_mb=1, ttl_seconds=300, enabled=True)
+    monkeypatch.setattr(cache, "_is_cache_enabled", lambda: True)
+    monkeypatch.setattr(cache, "_get_ttl_seconds", lambda: 300)
+    monkeypatch.setattr(cache, "_get_max_size_mb", lambda: max_size_mb)
+    return cache
+
+
+def _put_sized(cache: TreeCache, path, payload: bytes, timestamp: float | None = None) -> None:
+    path.write_bytes(payload)
+    parsed = get_parser("python").parse(payload)
+    cache.put(path, "python", parsed, payload)
+    if timestamp is None:
+        return
+    key = cache._get_cache_key(path, "python")
+    tree, source, _timestamp = cache.cache[key]
+    cache.cache[key] = (tree, source, timestamp)
+
+
+def test_small_cache_evicts_enough_for_the_new_entry(tmp_path, monkeypatch):
+    """A cache under 10KB frees the deficit, not half its current size."""
+    cache = _cache_with_limit(monkeypatch, 0.008)
+    limit = 0.008 * 1024 * 1024
+    older = tmp_path / "older.py"
+    newer = tmp_path / "newer.py"
+    incoming = tmp_path / "incoming.py"
+
+    _put_sized(cache, older, b"a" * 4200, 1.0)
+    _put_sized(cache, newer, b"b" * 3800, 2.0)
+    _put_sized(cache, incoming, b"c" * 5000)
+
+    assert cache.current_size_bytes <= limit
+    assert cache.get(incoming, "python") is not None
+
+
+def test_update_tree_evicts_when_the_replacement_grows_past_the_limit(tmp_path, monkeypatch):
+    """Growing a cached entry evicts older entries before the size is recorded."""
+    cache = _cache_with_limit(monkeypatch, 0.008)
+    limit = 0.008 * 1024 * 1024
+    kept_aside = tmp_path / "aside.py"
+    growing = tmp_path / "growing.py"
+    _put_sized(cache, kept_aside, b"a" * 4000, 1.0)
+    _put_sized(cache, growing, b"b" * 2000, 2.0)
+
+    replacement = b"c" * 6000
+    cache.update_tree(growing, "python", get_parser("python").parse(replacement), replacement)
+
+    assert cache.current_size_bytes <= limit
+    stored = cache.get(growing, "python")
+    assert stored is not None
+    assert stored[1] == replacement
+
+
 def test_update_tree_stores_a_copy(tmp_path, monkeypatch):
     """update_tree replaces the entry with a copy of the tree it was given."""
     cache = _isolated_cache(monkeypatch)

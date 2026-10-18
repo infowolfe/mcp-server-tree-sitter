@@ -237,18 +237,25 @@ class TreeCache:
             return
 
         with self.lock:
-            if cache_key in self.cache:
-                _, old_source, _ = self.cache[cache_key]
-                # Update size tracking
-                self.current_size_bytes -= len(old_source)
-                self.current_size_bytes += len(source)
-                # Update cache entry
-                self.cache[cache_key] = (_copy_tree(tree), source, time.time())
-                # Reset modified flag
-                self.modified_trees[cache_key] = False
-            else:
-                # If not already in cache, just add it
+            if cache_key not in self.cache:
                 self.put(file_path, language, tree, source)
+                return
+
+            _, old_source, _ = self.cache[cache_key]
+            new_size = len(source)
+            max_size_bytes = self._get_max_size_mb() * 1024 * 1024
+            if max_size_bytes <= 1024 or new_size > max_size_bytes:
+                return
+
+            self.current_size_bytes -= len(old_source)
+            del self.cache[cache_key]
+            self.modified_trees.pop(cache_key, None)
+            if self.current_size_bytes + new_size > max_size_bytes:
+                self._evict_entries(new_size)
+
+            self.cache[cache_key] = (_copy_tree(tree), source, time.time())
+            self.current_size_bytes += new_size
+            self.modified_trees[cache_key] = False
 
     def _evict_entries(self, required_bytes: int) -> None:
         """Evict entries to make room for new data.
@@ -259,13 +266,9 @@ class TreeCache:
         # Get current max size from config
         max_size_mb = self._get_max_size_mb()
         max_size_bytes = max_size_mb * 1024 * 1024
+        deficit = self.current_size_bytes + required_bytes - max_size_bytes
 
-        # Check if we actually need to evict anything
-        if self.current_size_bytes + required_bytes <= max_size_bytes:
-            return
-
-        # If cache is empty (happens in tests sometimes), nothing to evict
-        if not self.cache:
+        if deficit <= 0 or not self.cache:
             return
 
         # Sort by timestamp (oldest first)
@@ -274,23 +277,14 @@ class TreeCache:
         bytes_freed = 0
         entries_removed = 0
 
-        # Force removal of at least one entry in tests with very small caches (< 0.1MB)
+        # Free the bytes the new entry needs. A small cache used to free half
+        # its current size, which stops short of this deficit.
         force_removal = max_size_mb < 0.1
-        target_to_free = required_bytes
-
-        # If cache is small, make sure we remove at least one item
+        target_to_free = deficit
         min_entries_to_remove = 1
 
-        # If cache is very small, removing any entry should be enough
-        if force_removal or max_size_bytes < 10 * 1024:  # Less than 10KB
-            # For tests with very small caches, we need to be more aggressive
-            target_to_free = self.current_size_bytes // 2  # Remove half the cache
-            min_entries_to_remove = max(1, len(self.cache) // 2)
-            logger.debug(f"Small cache detected ({max_size_mb}MB), removing {min_entries_to_remove} entries")
-
-        # If cache is already too full, free more space to prevent continuous evictions
-        elif self.current_size_bytes > max_size_bytes * 0.9:
-            target_to_free += int(max_size_bytes * 0.2)  # Free extra 20%
+        if not (force_removal or max_size_bytes < 10 * 1024) and self.current_size_bytes > max_size_bytes * 0.9:
+            target_to_free += int(max_size_bytes * 0.2)
             min_entries_to_remove = max(1, len(self.cache) // 4)
 
         for key, (_, source, _) in sorted_entries:
