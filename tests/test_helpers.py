@@ -336,12 +336,12 @@ def get_symbols(project: str, file_path: str, symbol_types: list[str] | None = N
     return extract_symbols(project_registry.get_project(project), file_path, language_registry, symbol_types)
 
 
-def analyze_project(project: str, scan_depth: int = 3, ctx: Any | None = None) -> dict[str, Any]:
+async def analyze_project(project: str, scan_depth: int = 3, ctx: Any | None = None) -> dict[str, Any]:
     """Analyze overall project structure."""
     project_registry = get_project_registry()
     language_registry = get_language_registry()
 
-    return analyze_project_structure(project_registry.get_project(project), language_registry, scan_depth, ctx)
+    return await analyze_project_structure(project_registry.get_project(project), language_registry, scan_depth, ctx)
 
 
 def get_dependencies(project: str, file_path: str) -> dict[str, list[str]]:

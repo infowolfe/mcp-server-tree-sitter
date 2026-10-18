@@ -3,6 +3,7 @@
 import logging
 import os
 from collections import Counter, defaultdict
+from pathlib import Path
 from typing import Any, cast
 
 from ..exceptions import SecurityError
@@ -525,7 +526,7 @@ def process_symbol_matches(
             process_node(node, capture_name)
 
 
-def analyze_project_structure(
+async def analyze_project_structure(
     project: Any, language_registry: Any, scan_depth: int = 3, mcp_ctx: Any | None = None
 ) -> dict[str, Any]:
     """Analyze the overall structure of a project.
@@ -544,10 +545,10 @@ def analyze_project_structure(
     # Create context for progress reporting
     ctx = MCPContext(mcp_ctx)
 
-    with ctx.progress_scope(100, "Analyzing project structure") as progress:
+    async with ctx.progress_scope(100, "Analyzing project structure") as progress:
         # Update language information (5%)
         project.scan_files(language_registry)
-        progress.update(5)
+        await progress.update(5)
 
     # Count files by language
     languages = project.languages
@@ -613,9 +614,8 @@ def analyze_project_structure(
     file_counts: Counter = Counter()
 
     for current_dir, dirs, files in os.walk(root):
-        rel_dir = os.path.relpath(current_dir, root)
-        if rel_dir == ".":
-            rel_dir = ""
+        relative = Path(current_dir).relative_to(root)
+        rel_dir = "" if relative == Path(".") else str(relative)
 
         # Skip hidden directories and common excludes
         # Get config from dependency injection

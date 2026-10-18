@@ -521,7 +521,7 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
         return extract_symbols(project_registry.get_project(project), file_path, language_registry, symbol_types)
 
     @mcp_server.tool()
-    def analyze_project(project: str, scan_depth: int = 3, ctx: Any | None = None) -> dict[str, Any]:
+    async def analyze_project(project: str, scan_depth: int = 3, ctx: Any | None = None) -> dict[str, Any]:
         """Analyze overall project structure.
 
         Args:
@@ -534,7 +534,9 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
         """
         from ..tools.analysis import analyze_project_structure
 
-        return analyze_project_structure(project_registry.get_project(project), language_registry, scan_depth, ctx)
+        return await analyze_project_structure(
+            project_registry.get_project(project), language_registry, scan_depth, ctx
+        )
 
     @mcp_server.tool()
     def get_dependencies(project: str, file_path: str) -> dict[str, list[str]]:
@@ -853,14 +855,14 @@ def _register_prompts(mcp_server: Any, container: DependencyContainer) -> None:
         """
 
     @mcp_server.prompt()
-    def project_overview(project: str) -> str:
+    async def project_overview(project: str) -> str:
         """Create a prompt for a project overview analysis."""
         from ..tools.analysis import analyze_project_structure
 
         project_obj = project_registry.get_project(project)
 
         try:
-            analysis = analyze_project_structure(project_obj, language_registry)
+            analysis = await analyze_project_structure(project_obj, language_registry)
 
             languages_str = "\n".join(f"- {lang}: {count} files" for lang, count in analysis["languages"].items())
 

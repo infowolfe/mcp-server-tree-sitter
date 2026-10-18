@@ -1,6 +1,6 @@
 """Tests for mcp_context.py module."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -9,12 +9,12 @@ from mcp_server_tree_sitter.utils.context.mcp_context import MCPContext, Progres
 
 @pytest.fixture
 def mock_mcp_context():
-    """Create a mock MCP context."""
+    """Create a mock MCP context whose client methods are coroutines."""
     ctx = MagicMock()
-    ctx.report_progress = MagicMock()
-    ctx.info = MagicMock()
-    ctx.warning = MagicMock()
-    ctx.error = MagicMock()
+    ctx.report_progress = AsyncMock()
+    ctx.info = AsyncMock()
+    ctx.warning = AsyncMock()
+    ctx.error = AsyncMock()
     return ctx
 
 
@@ -29,52 +29,56 @@ def test_progress_scope_init():
     assert scope.current == 0
 
 
-def test_progress_scope_update():
+@pytest.mark.asyncio
+async def test_progress_scope_update():
     """Test ProgressScope.update."""
     # Create context with spy on report_progress
     context = MagicMock(spec=MCPContext)
+    context.report_progress = AsyncMock()
 
     # Create scope
     scope = ProgressScope(context, 100, "Test operation")
 
     # Test update with default step
-    scope.update()
+    await scope.update()
     assert scope.current == 1
-    context.report_progress.assert_called_with(1, 100)
+    context.report_progress.assert_awaited_with(1, 100)
 
     # Test update with custom step
-    scope.update(10)
+    await scope.update(10)
     assert scope.current == 11
-    context.report_progress.assert_called_with(11, 100)
+    context.report_progress.assert_awaited_with(11, 100)
 
     # Test update that would exceed total
-    scope.update(200)
+    await scope.update(200)
     assert scope.current == 100  # Should cap at total
-    context.report_progress.assert_called_with(100, 100)
+    context.report_progress.assert_awaited_with(100, 100)
 
 
-def test_progress_scope_set_progress():
+@pytest.mark.asyncio
+async def test_progress_scope_set_progress():
     """Test ProgressScope.set_progress."""
     # Create context with spy on report_progress
     context = MagicMock(spec=MCPContext)
+    context.report_progress = AsyncMock()
 
     # Create scope
     scope = ProgressScope(context, 100, "Test operation")
 
     # Test set_progress
-    scope.set_progress(50)
+    await scope.set_progress(50)
     assert scope.current == 50
-    context.report_progress.assert_called_with(50, 100)
+    context.report_progress.assert_awaited_with(50, 100)
 
     # Test set_progress with value below 0
-    scope.set_progress(-10)
+    await scope.set_progress(-10)
     assert scope.current == 0  # Should clamp to 0
-    context.report_progress.assert_called_with(0, 100)
+    context.report_progress.assert_awaited_with(0, 100)
 
     # Test set_progress with value above total
-    scope.set_progress(150)
+    await scope.set_progress(150)
     assert scope.current == 100  # Should clamp to total
-    context.report_progress.assert_called_with(100, 100)
+    context.report_progress.assert_awaited_with(100, 100)
 
 
 def test_mcp_context_init():
@@ -91,28 +95,30 @@ def test_mcp_context_init():
     assert context.ctx == mock_ctx
 
 
-def test_mcp_context_report_progress_with_ctx(mock_mcp_context):
+@pytest.mark.asyncio
+async def test_mcp_context_report_progress_with_ctx(mock_mcp_context):
     """Test MCPContext.report_progress with a context."""
     context = MCPContext(mock_mcp_context)
 
     # Report progress
-    context.report_progress(50, 100)
+    await context.report_progress(50, 100)
 
     # Verify state was updated
     assert context.current_step == 50
     assert context.total_steps == 100
 
     # Verify MCP context was called
-    mock_mcp_context.report_progress.assert_called_with(50, 100)
+    mock_mcp_context.report_progress.assert_awaited_with(50, 100)
 
 
 @patch("mcp_server_tree_sitter.utils.context.mcp_context.logger")
-def test_mcp_context_report_progress_without_ctx(mock_logger):
+@pytest.mark.asyncio
+async def test_mcp_context_report_progress_without_ctx(mock_logger):
     """Test MCPContext.report_progress without a context."""
     context = MCPContext(None)
 
     # Report progress
-    context.report_progress(50, 100)
+    await context.report_progress(50, 100)
 
     # Verify state was updated
     assert context.current_step == 50
@@ -123,7 +129,8 @@ def test_mcp_context_report_progress_without_ctx(mock_logger):
 
 
 @patch("mcp_server_tree_sitter.utils.context.mcp_context.logger")
-def test_mcp_context_report_progress_with_exception(mock_logger, mock_mcp_context):
+@pytest.mark.asyncio
+async def test_mcp_context_report_progress_with_exception(mock_logger, mock_mcp_context):
     """Test MCPContext.report_progress when an exception occurs."""
     # Configure mock to raise exception
     mock_mcp_context.report_progress.side_effect = Exception("Test exception")
@@ -131,130 +138,124 @@ def test_mcp_context_report_progress_with_exception(mock_logger, mock_mcp_contex
     context = MCPContext(mock_mcp_context)
 
     # Report progress - should handle exception
-    context.report_progress(50, 100)
+    await context.report_progress(50, 100)
 
     # Verify state was updated
     assert context.current_step == 50
     assert context.total_steps == 100
 
     # Verify MCP context was called
-    mock_mcp_context.report_progress.assert_called_with(50, 100)
+    mock_mcp_context.report_progress.assert_awaited_with(50, 100)
 
     # Verify warning was logged
     mock_logger.warning.assert_called_with("Failed to report progress: Test exception")
 
 
 @patch("mcp_server_tree_sitter.utils.context.mcp_context.logger")
-def test_mcp_context_info(mock_logger, mock_mcp_context):
+@pytest.mark.asyncio
+async def test_mcp_context_info(mock_logger, mock_mcp_context):
     """Test MCPContext.info."""
     context = MCPContext(mock_mcp_context)
 
     # Log info message
-    context.info("Test message")
+    await context.info("Test message")
 
     # Verify logger was called
     mock_logger.info.assert_called_with("Test message")
 
     # Verify MCP context was called
-    mock_mcp_context.info.assert_called_with("Test message")
+    mock_mcp_context.info.assert_awaited_with("Test message")
 
 
 @patch("mcp_server_tree_sitter.utils.context.mcp_context.logger")
-def test_mcp_context_warning(mock_logger, mock_mcp_context):
+@pytest.mark.asyncio
+async def test_mcp_context_warning(mock_logger, mock_mcp_context):
     """Test MCPContext.warning."""
     context = MCPContext(mock_mcp_context)
 
     # Log warning message
-    context.warning("Test warning")
+    await context.warning("Test warning")
 
     # Verify logger was called
     mock_logger.warning.assert_called_with("Test warning")
 
     # Verify MCP context was called
-    mock_mcp_context.warning.assert_called_with("Test warning")
+    mock_mcp_context.warning.assert_awaited_with("Test warning")
 
 
 @patch("mcp_server_tree_sitter.utils.context.mcp_context.logger")
-def test_mcp_context_error(mock_logger, mock_mcp_context):
+@pytest.mark.asyncio
+async def test_mcp_context_error(mock_logger, mock_mcp_context):
     """Test MCPContext.error."""
     context = MCPContext(mock_mcp_context)
 
     # Log error message
-    context.error("Test error")
+    await context.error("Test error")
 
     # Verify logger was called
     mock_logger.error.assert_called_with("Test error")
 
     # Verify MCP context was called
-    mock_mcp_context.error.assert_called_with("Test error")
+    mock_mcp_context.error.assert_awaited_with("Test error")
 
 
 @patch("mcp_server_tree_sitter.utils.context.mcp_context.logger")
-def test_mcp_context_info_without_ctx(mock_logger):
+@pytest.mark.asyncio
+async def test_mcp_context_info_without_ctx(mock_logger):
     """Test MCPContext.info without a context."""
     context = MCPContext(None)
 
     # Log info message
-    context.info("Test message")
+    await context.info("Test message")
 
     # Verify logger was called
     mock_logger.info.assert_called_with("Test message")
 
 
-def test_mcp_context_progress_scope():
+@pytest.mark.asyncio
+async def test_mcp_context_progress_scope():
     """Test MCPContext.progress_scope context manager."""
-    # Create context with spies
-    context = MagicMock(spec=MCPContext)
-    context.report_progress = MagicMock()
-    context.info = MagicMock()
-
     # Use with real MCPContext to test the context manager
     real_context = MCPContext()
-    real_context.info = context.info
-    real_context.report_progress = context.report_progress
+    real_context.info = AsyncMock()
+    real_context.report_progress = AsyncMock()
 
     # Use progress scope
-    with real_context.progress_scope(100, "Test operation") as scope:
+    async with real_context.progress_scope(100, "Test operation") as scope:
         # Verify initial state
-        context.info.assert_called_with("Starting: Test operation")
-        context.report_progress.assert_called_with(0, 100)
+        real_context.info.assert_awaited_with("Starting: Test operation")
+        real_context.report_progress.assert_awaited_with(0, 100)
 
         # Update progress
-        scope.update(50)
-        context.report_progress.assert_called_with(50, 100)
+        await scope.update(50)
+        real_context.report_progress.assert_awaited_with(50, 100)
 
     # Verify final state
-    assert context.info.call_args_list[-1][0][0] == "Completed: Test operation"
-    context.report_progress.assert_called_with(100, 100)
+    assert real_context.info.await_args_list[-1][0][0] == "Completed: Test operation"
+    real_context.report_progress.assert_awaited_with(100, 100)
 
 
-def test_mcp_context_progress_scope_with_exception():
+@pytest.mark.asyncio
+async def test_mcp_context_progress_scope_with_exception():
     """Test MCPContext.progress_scope with an exception in the block."""
-    # Create context with spies
-    context = MagicMock(spec=MCPContext)
-    context.report_progress = MagicMock()
-    context.info = MagicMock()
-
     # Use with real MCPContext to test the context manager
     real_context = MCPContext()
-    real_context.info = context.info
-    real_context.report_progress = context.report_progress
+    real_context.info = AsyncMock()
+    real_context.report_progress = AsyncMock()
 
-    # Use progress scope with exception
-    try:
-        with real_context.progress_scope(100, "Test operation") as scope:
-            # Update progress partially
-            scope.update(50)
-            context.report_progress.assert_called_with(50, 100)
-
-            # Raise exception
+    async def fail_the_body() -> None:
+        async with real_context.progress_scope(100, "Test operation") as scope:
+            await scope.update(50)
+            real_context.report_progress.assert_awaited_with(50, 100)
             raise ValueError("Test exception")
-    except ValueError:
-        pass
 
-    # Verify scope was completed despite exception
-    assert context.info.call_args_list[-1][0][0] == "Completed: Test operation"
-    context.report_progress.assert_called_with(100, 100)
+    # A failed body raises, and the scope does not report completion.
+    with pytest.raises(ValueError, match="Test exception"):
+        await fail_the_body()
+
+    messages = [call.args[0] for call in real_context.info.await_args_list]
+    assert messages == ["Starting: Test operation"]
+    assert real_context.report_progress.await_args_list[-1].args == (50, 100)
 
 
 def test_mcp_context_with_mcp_context():
