@@ -40,6 +40,19 @@ SCOPE_TYPES: dict[str, dict[str, tuple[str, ...]]] = {
         "class": ("class_declaration",),
         "module": ("program",),
     },
+    # The TSX grammar uses the same scope nodes as TypeScript. JSX nodes
+    # are not scopes. Without this table, a function in a .tsx file is
+    # reported as module scope.
+    "tsx": {
+        "method": ("method_definition",),
+        "function": (
+            "function_declaration",
+            "function_expression",
+            "arrow_function",
+        ),
+        "class": ("class_declaration",),
+        "module": ("program",),
+    },
     "go": {
         # method_declaration stays kind function. Struct scope is a type_spec,
         # and only when that spec's type is struct_type.

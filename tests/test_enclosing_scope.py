@@ -14,7 +14,7 @@ from tree_sitter_language_pack import get_parser
 from mcp_server_tree_sitter.api import get_language_registry, get_project_registry, get_tree_cache
 from mcp_server_tree_sitter.di import get_container
 from mcp_server_tree_sitter.exceptions import FileAccessError
-from mcp_server_tree_sitter.language.scope_types import SCOPE_TYPES
+from mcp_server_tree_sitter.language.scope_types import SCOPE_TYPES, kind_for_node_type
 from mcp_server_tree_sitter.tools.ast_operations import get_enclosing_scope
 from tests.test_helpers import register_project_tool
 
@@ -64,6 +64,11 @@ function g() { return 2; }
 
 TS_KEYWORD_SOURCE = """const f = function() { return 1; };
 function g(): number { return 2; }
+"""
+
+TSX_SOURCE = """function greet(name: string) {
+  return <div>{name}</div>;
+}
 """
 
 C_PAREN_SOURCE = """int (foo)(int x) { return x; }
@@ -366,6 +371,20 @@ def test_javascript_keyword_cursor_reaches_the_function(tmp_path: Path) -> None:
     assert declaration["type"] == "function_declaration"
     assert declaration["name"] == "g"
     assert "return 2" in declaration["text"]
+
+
+def test_tsx_function_is_a_function_scope(tmp_path: Path) -> None:
+    """A function in a TSX file is not reported as the module."""
+    assert kind_for_node_type("tsx", "function_declaration") == "function"
+    assert kind_for_node_type("tsx", "method_definition") == "method"
+    assert kind_for_node_type("tsx", "jsx_element") is None
+    project = "scope-tsx"
+    path = _register(tmp_path, project, "view.tsx", TSX_SOURCE)
+    scope = _at(project, path, TSX_SOURCE, "return")
+    assert scope is not None
+    assert scope["kind"] == "function"
+    assert scope["type"] == "function_declaration"
+    assert scope["name"] == "greet"
 
 
 def test_typescript_keyword_cursor_reaches_the_function(tmp_path: Path) -> None:
@@ -727,6 +746,8 @@ def test_scope_tables_drop_rejected_node_types() -> None:
     assert "function_body" in types_for("dart")
     assert "function" not in types_for("javascript")
     assert "function" not in types_for("typescript")
+    assert "function" not in types_for("tsx")
+    assert "function_declaration" in types_for("tsx")
     assert "type_declaration" not in types_for("go")
     assert "type_spec" in types_for("go")
     assert "struct_declaration" in types_for("csharp")
