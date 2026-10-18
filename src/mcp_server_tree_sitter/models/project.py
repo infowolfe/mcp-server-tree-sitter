@@ -9,7 +9,7 @@ from typing import Any, Optional, cast
 from typing_extensions import Self
 
 from ..exceptions import ProjectError
-from ..utils.path import get_project_root, normalize_path
+from ..utils.path import get_project_root, normalize_path, safe_relative_path
 
 
 class Project:
@@ -102,12 +102,12 @@ class Project:
         Raises:
             ProjectError: If path is outside project root
         """
-        # Normalize relative path to avoid directory traversal
+        # Resolve both sides. A string prefix treats proj-secrets as inside proj.
         norm_path = normalize_path(self.root_path / relative_path)
-
-        # Check path is inside project
-        if not str(norm_path).startswith(str(self.root_path)):
-            raise ProjectError(f"Path '{relative_path}' is outside project root")
+        try:
+            safe_relative_path(norm_path, self.root_path)
+        except ValueError as e:
+            raise ProjectError(f"Path '{relative_path}' is outside project root") from e
 
         return norm_path
 
