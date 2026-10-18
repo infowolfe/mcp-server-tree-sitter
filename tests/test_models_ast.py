@@ -313,6 +313,7 @@ def test_extract_node_path(parsed_trees):
     assert len(path) > 0
     assert path[0][0] == "module"  # Root node type
     assert path[-1][0] in ["identifier", "name"]  # Target node type
+    assert path[-1][1] == "name"
 
 
 def test_extract_node_path_same_node(parsed_trees):

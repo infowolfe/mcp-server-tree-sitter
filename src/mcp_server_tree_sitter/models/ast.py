@@ -8,6 +8,7 @@ import logging
 from typing import Any
 
 from ..utils.tree_sitter_helpers import (
+    field_name_of,
     get_node_text,
 )
 from ..utils.tree_sitter_types import ensure_node
@@ -131,17 +132,7 @@ def extract_node_path(
     current = safe_target
 
     while current != safe_root and current.parent:
-        field_name = None
-
-        # Find field name if any
-        parent_field_names = getattr(current.parent, "children_by_field_name", {})
-        if hasattr(parent_field_names, "items"):
-            for name, nodes in parent_field_names.items():
-                if current in nodes:
-                    field_name = name
-                    break
-
-        path.append((current.type, field_name))
+        path.append((current.type, field_name_of(current)))
         current = current.parent
 
     # Add root node unless it's already the target
