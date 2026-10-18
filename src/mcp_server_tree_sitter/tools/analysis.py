@@ -24,14 +24,6 @@ from ..utils.tree_sitter_helpers import (
 
 logger = logging.getLogger(__name__)
 
-_PYTHON_ALIASED_IMPORT_QUERY = """
-                (import_from_statement
-                    module_name: (dotted_name) @import.from
-                    name: (aliased_import)) @import
-                """
-
-_PYTHON_ALIAS_QUERY = "(aliased_import) @alias"
-
 _COMPLEXITY_NODES = {
     "python": [
         "if_statement",
@@ -93,17 +85,31 @@ def _symbol_identity(
     for name in sorted(queries):
         material.append(name)
         material.append(queries[name])
-    if language == "python" and "imports" in queries:
-        material.append(_PYTHON_ALIASED_IMPORT_QUERY)
-        material.append(_PYTHON_ALIAS_QUERY)
     return _cache_identity(language, language_registry, *material)
 
 
 def _dependency_identity(language: str, language_registry: Any, query_string: str) -> str:
-    material = [query_string]
-    if language == "python":
-        material.append(_PYTHON_ALIAS_QUERY)
-    return _cache_identity(language, language_registry, *material)
+    return _cache_identity(language, language_registry, query_string)
+
+
+def _nodes_named(matches: Any, capture_name: str) -> list[Any]:
+    """Return nodes for one capture. A dict of captures is not a list of matches."""
+    if isinstance(matches, dict):
+        return list(matches.get(capture_name, []))
+
+    nodes: list[Any] = []
+    for match in matches:
+        node = None
+        name = ""
+        if isinstance(match, tuple) and len(match) == 2:
+            node, name = match
+        elif hasattr(match, "node") and hasattr(match, "capture_name"):
+            node, name = match.node, match.capture_name
+        elif isinstance(match, dict) and "node" in match and "capture" in match:
+            node, name = match["node"], match["capture"]
+        if name == capture_name and node is not None:
+            nodes.append(node)
+    return nodes
 
 
 def _complexity_identity(language: str, language_registry: Any) -> str:
@@ -223,7 +229,7 @@ def extract_symbols(
         # Execute queries
         symbols: dict[str, list[dict[str, Any]]] = {}
         # Track class ranges to identify methods
-        class_ranges = []
+        class_ranges: list[tuple[int, int]] = []
 
         # Process classes first if we need to filter out class methods
         if exclude_class_methods and "classes" in queries:
@@ -236,21 +242,18 @@ def extract_symbols(
             # Process class locations to identify their boundaries
             process_symbol_matches(class_matches, "classes", symbols, source_bytes)
 
-            # Extract class body ranges to check if functions are inside classes
-            # Use a more generous range to ensure we catch all methods
-            for class_symbol in symbols["classes"]:
-                start_row = class_symbol["location"]["start"]["row"]
-                # For class end, we need to estimate where the class body might end
-                # by scanning the file for likely class boundaries
-                source_lines = source_bytes.decode("utf-8", errors="replace").splitlines()
-                # Find a reasonable estimate for where the class ends
-                end_row = min(start_row + 30, len(source_lines) - 1)
-                class_ranges.append((start_row, end_row))
+            # The stored class symbol is the name. The class node's span is the
+            # range that contains its methods. A fixed 30 lines from the name
+            # hides the next top-level function and keeps methods past that guess.
+            class_nodes = _nodes_named(class_matches, "class.def")
+            if not class_nodes:
+                class_nodes = _nodes_named(class_matches, "class.body")
+            class_ranges.extend((node.start_point[0], node.end_point[0]) for node in class_nodes)
 
         # Now process all symbol types
         for symbol_type, query_string in queries.items():
-            # Skip classes if we already processed them
-            if symbol_type == "classes" and exclude_class_methods and class_ranges:
+            # Classes were already recorded from the class node above.
+            if symbol_type == "classes" and exclude_class_methods:
                 continue
 
             if symbol_type not in symbols:
@@ -266,112 +269,6 @@ def extract_symbols(
                 source_bytes,
                 (class_ranges if exclude_class_methods and symbol_type == "functions" else None),
             )
-
-            # Handle aliased imports specifically for Python
-            if symbol_type == "imports" and language == "python":
-                # Look for aliased imports that might have been missed
-                aliased_query = create_query(safe_lang, _PYTHON_ALIASED_IMPORT_QUERY)
-                aliased_matches = query_captures(aliased_query, tree.root_node)
-
-                for match in aliased_matches:
-                    node = None
-                    capture_name = ""
-
-                    # Handle different return types
-                    if isinstance(match, tuple) and len(match) == 2:
-                        node, capture_name = match
-                    elif hasattr(match, "node") and hasattr(match, "capture_name"):
-                        node, capture_name = match.node, match.capture_name
-                    elif isinstance(match, dict) and "node" in match and "capture" in match:
-                        node, capture_name = match["node"], match["capture"]
-                    else:
-                        continue
-
-                    if capture_name == "import.from":
-                        module_name = get_node_text(node, source_bytes)
-                        # Add this module to the import list
-                        symbols["imports"].append(
-                            {
-                                "name": module_name,
-                                "type": "imports",
-                                "location": {
-                                    "start": {
-                                        "row": node.start_point[0],
-                                        "column": node.start_point[1],
-                                    },
-                                    "end": {
-                                        "row": node.end_point[0],
-                                        "column": node.end_point[1],
-                                    },
-                                },
-                            }
-                        )
-
-                # Additionally, run a query to get all aliased imports directly
-                alias_query = create_query(safe_lang, _PYTHON_ALIAS_QUERY)
-                alias_matches = query_captures(alias_query, tree.root_node)
-
-                for match in alias_matches:
-                    node = None
-                    capture_name = ""
-
-                    # Handle different return types
-                    if isinstance(match, tuple) and len(match) == 2:
-                        node, capture_name = match
-                    elif hasattr(match, "node") and hasattr(match, "capture_name"):
-                        node, capture_name = match.node, match.capture_name
-                    elif isinstance(match, dict) and "node" in match and "capture" in match:
-                        node, capture_name = match["node"], match["capture"]
-                    else:
-                        continue
-
-                    if capture_name == "alias":
-                        alias_text = get_node_text(node, source_bytes)
-                        module_name = ""
-
-                        # Try to get the module name from parent
-                        if node.parent and node.parent.parent:
-                            for child in node.parent.parent.children:
-                                if hasattr(child, "type") and child.type == "dotted_name":
-                                    module_name = get_node_text(child, source_bytes)
-                                    break
-
-                        # Add this aliased import to the import list
-                        symbols["imports"].append(
-                            {
-                                "name": alias_text,
-                                "type": "imports",
-                                "location": {
-                                    "start": {
-                                        "row": node.start_point[0],
-                                        "column": node.start_point[1],
-                                    },
-                                    "end": {
-                                        "row": node.end_point[0],
-                                        "column": node.end_point[1],
-                                    },
-                                },
-                            }
-                        )
-
-                        # Also add the module if we found it
-                        if module_name:
-                            symbols["imports"].append(
-                                {
-                                    "name": module_name,
-                                    "type": "imports",
-                                    "location": {
-                                        "start": {
-                                            "row": node.start_point[0],
-                                            "column": 0,  # Set to beginning of line
-                                        },
-                                        "end": {
-                                            "row": node.end_point[0],
-                                            "column": node.end_point[1],
-                                        },
-                                    },
-                                }
-                            )
 
         _disk_cache().put(source_bytes, "symbols", language, identity, symbols)
         return symbols
@@ -806,25 +703,6 @@ def find_dependencies(
                                 )
                                 module_imports.add(module_name_str)
                                 break
-                elif "import" in text_str:
-                    # Fallback for raw import statements
-                    parts = text_str.split()
-                    if len(parts) > 1 and parts[0] == "from":
-                        # Handle 'from datetime import datetime as dt' case
-                        part = parts[1].strip()
-                        module_imports.add(str(part))
-                    elif "from" in text_str and "import" in text_str:
-                        # Another way to handle 'from X import Y' patterns
-                        # text_str is already properly decoded
-
-                        from_parts = text_str.split("from", 1)[1].split("import", 1)
-                        if len(from_parts) > 0:
-                            module_name = from_parts[0].strip()
-                            module_imports.add(module_name)
-                    elif parts[0] == "import":
-                        for module in " ".join(parts[1:]).split(","):
-                            module_name = module.strip().split(" as ")[0].strip()
-                            module_imports.add(module_name)
             except Exception:
                 logger.debug("Skipping an import node that could not be read", exc_info=True)
 
@@ -858,48 +736,6 @@ def find_dependencies(
             # Convert module_imports Set[str] to List[str]
             module_list = list(module_imports)
             imports["module"] = list(set(imports.get("module", []) + module_list))
-
-        # For Python, specifically check for aliased imports
-        if language == "python":
-            # Look for aliased imports directly
-            aliased_query = create_query(safe_lang, _PYTHON_ALIAS_QUERY)
-            aliased_matches = query_captures(aliased_query, tree.root_node)
-
-            # Process aliased imports
-            for match in aliased_matches:
-                # Initialize variables
-                aliased_node: Any | None = None
-                # We're not using aliased_capture_name but need to unpack it
-                _: str = ""
-
-                # Handle different return types
-                if isinstance(match, tuple) and len(match) == 2:
-                    aliased_node, _ = match
-                elif hasattr(match, "node") and hasattr(match, "capture_name"):
-                    aliased_node, _ = match.node, match.capture_name
-                elif isinstance(match, dict) and "node" in match and "capture" in match:
-                    aliased_node, _ = match["node"], match["capture"]
-                else:
-                    continue
-
-                # Extract module name from parent
-                if aliased_node is not None and aliased_node.parent and aliased_node.parent.parent:
-                    for child in aliased_node.parent.parent.children:
-                        if hasattr(child, "type") and child.type == "dotted_name":
-                            module_name_text = get_node_text(child, source_bytes)
-                            if module_name_text:
-                                module_name_str = (
-                                    module_name_text.decode("utf-8")
-                                    if isinstance(module_name_text, bytes)
-                                    else module_name_text
-                                )
-                                module_imports.add(module_name_str)
-                            break
-
-            # Update the module list with any new module imports
-            if module_imports:
-                module_list = list(module_imports)
-                imports["module"] = list(set(imports.get("module", []) + module_list))
 
         result = dict(imports)
         _disk_cache().put(source_bytes, "dependencies", language, identity, result)
