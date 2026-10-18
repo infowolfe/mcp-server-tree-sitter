@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..api import get_config
 from ..exceptions import SecurityError
+from .path import safe_relative_path
 
 
 def validate_file_access(file_path: str | Path, project_root: str | Path) -> None:
@@ -31,9 +32,11 @@ def validate_file_access(file_path: str | Path, project_root: str | Path) -> Non
     except (ValueError, OSError) as e:
         raise SecurityError(f"Invalid path: {e}") from e
 
-    # Check if path is inside project root
-    if not str(normalized_path).startswith(str(normalized_root)):
-        raise SecurityError(f"Access denied: {file_path} is outside project root")
+    # Compare resolved components. A string prefix treats proj-secrets as inside proj.
+    try:
+        safe_relative_path(normalized_path, normalized_root)
+    except ValueError as e:
+        raise SecurityError(f"Access denied: {file_path} is outside project root") from e
 
     # Check excluded directories
     for excluded in config.security.excluded_dirs:
