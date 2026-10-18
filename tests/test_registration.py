@@ -1,14 +1,17 @@
 """Tests for the tools.registration module."""
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from mcp.server.fastmcp.utilities.context_injection import find_context_parameter
 
 from mcp_server_tree_sitter.cache.parser_cache import TreeCache
 from mcp_server_tree_sitter.config import ConfigurationManager, ServerConfig
-from mcp_server_tree_sitter.di import DependencyContainer
+from mcp_server_tree_sitter.di import DependencyContainer, get_container
+from mcp_server_tree_sitter.exceptions import SecurityError
 from mcp_server_tree_sitter.language.registry import LanguageRegistry
-from mcp_server_tree_sitter.models.project import ProjectRegistry
+from mcp_server_tree_sitter.models.project import Project, ProjectRegistry
 from mcp_server_tree_sitter.tools.registration import _register_prompts, register_tools
 
 
@@ -242,3 +245,44 @@ def test_get_ast_tool_calls_get_file_ast(mock_get_ast, mock_mcp_server, mock_con
     assert args[2] == mock_container.language_registry
     assert args[3] == mock_container.tree_cache
     assert kwargs["max_depth"] == 3
+
+
+def test_get_ast_keeps_an_explicit_depth_of_zero(mock_mcp_server, mock_container, tmp_path: Path) -> None:
+    """max_depth 0 is the root. It must not be replaced by the configured default."""
+    (tmp_path / "a.py").write_text("x = 1\n")
+    container = get_container()
+    mock_container.project_registry.get_project.return_value = Project("depth0", tmp_path)
+    mock_container.language_registry = container.language_registry
+    mock_container.tree_cache = container.tree_cache
+    register_tools(mock_mcp_server, mock_container)
+
+    root_only = mock_mcp_server.tools["get_ast"]("depth0", "a.py", max_depth=0)
+    assert root_only["tree"]["children"] == []
+
+    with_default = mock_mcp_server.tools["get_ast"]("depth0", "a.py")
+    assert with_default["tree"]["children"]
+
+
+def test_get_node_at_position_validates_file_access(
+    mock_mcp_server, mock_container, tmp_path: Path, monkeypatch
+) -> None:
+    """parse_file is not reached when access to the file is denied."""
+    (tmp_path / "a.py").write_text("x = 1\n")
+    container = get_container()
+    mock_container.project_registry.get_project.return_value = Project("guarded", tmp_path)
+    mock_container.language_registry = container.language_registry
+    mock_container.tree_cache = container.tree_cache
+    register_tools(mock_mcp_server, mock_container)
+
+    def deny(path, root):
+        raise SecurityError("denied")
+
+    monkeypatch.setattr("mcp_server_tree_sitter.tools.registration.validate_file_access", deny)
+    with pytest.raises(SecurityError, match="denied"):
+        mock_mcp_server.tools["get_node_at_position"]("guarded", "a.py", 0, 0)
+
+
+def test_analyze_project_annotation_is_context(mock_mcp_server, mock_container) -> None:
+    """FastMCP injects Context only when the parameter annotation is Context."""
+    register_tools(mock_mcp_server, mock_container)
+    assert find_context_parameter(mock_mcp_server.tools["analyze_project"]) == "ctx"
