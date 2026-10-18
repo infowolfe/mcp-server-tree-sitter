@@ -131,9 +131,16 @@ class LanguageRegistry:
         return None
 
     def extensions_for_language(self, language_name: str) -> list[str]:
-        """Return single and compound suffixes that map to this language id."""
+        """Return suffixes that map to this language id.
+
+        An installed grammar id that is not already in the extension map is
+        itself a suffix. ``language_for_file`` already detects ``.<id>``.
+        """
         suffixes = [ext for ext, language in self._language_map.items() if language == language_name]
         suffixes.extend(ext for ext, language in _COMPOUND_MAP.items() if language == language_name)
+        mapped = language_name in self._language_map.values()
+        if not mapped and language_name in self._require_grammars():
+            suffixes.append(language_name)
         return suffixes
 
     def list_available_languages(self) -> list[str]:

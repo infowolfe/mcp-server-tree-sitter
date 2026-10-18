@@ -88,6 +88,9 @@ def test_metadata_discovery_and_id_mapping(monkeypatch):
     assert languages.language_for_file("sample.python") is None
     assert languages.language_for_file("sample.csharp") is None
     assert languages.language_for_file("sample.cs") == "csharp"
+    assert languages.extensions_for_language("new_lang") == ["new_lang"]
+    assert languages.extensions_for_language("python") == ["py"]
+    assert languages.extensions_for_language("csharp") == ["cs"]
     assert "new_lang" in languages.list_available_languages()
     assert all(isinstance(name, str) for name in languages.list_available_languages())
     importer.assert_not_called()
