@@ -28,7 +28,7 @@ def build_compound_query(language: str, patterns: list[str], combine: str = "or"
     Args:
         language: Language identifier
         patterns: List of pattern names or custom patterns
-        combine: How to combine patterns ("or" or "and")
+        combine: How to combine patterns. Only case-insensitive "or" is supported.
 
     Returns:
         Combined query string
@@ -40,16 +40,12 @@ def build_compound_query(language: str, patterns: list[str], combine: str = "or"
         if template:
             queries.append(template)
 
-    # For 'or' we can just concatenate
-    if combine.lower() == "or":
-        return "\n".join(queries)
+    # "and" used to concatenate the same way and append a comment.
+    # Tree-sitter has no such predicate here, so only "or" is a real combine.
+    if combine.lower() != "or":
+        raise ValueError(f"combine must be 'or', got {combine!r}")
 
-    # For 'and' we need to add predicates
-    # This is a simplified implementation
-    combined = "\n".join(queries)
-    combined += "\n\n;; Add your #match predicates here to require combinations"
-
-    return combined
+    return "\n".join(queries)
 
 
 def adapt_query(query: str, from_language: str, to_language: str) -> dict[str, str]:
