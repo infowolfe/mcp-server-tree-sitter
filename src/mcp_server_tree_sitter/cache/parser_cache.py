@@ -171,12 +171,14 @@ class TreeCache:
             return
 
         with self.lock:
-            # If entry already exists, subtract its size
+            # Drop the old entry before eviction. Leaving it in place skips
+            # eviction, and a same-mtime replacement can then exceed the limit.
             if cache_key in self.cache:
                 _, old_source, _ = self.cache[cache_key]
                 self.current_size_bytes -= len(old_source)
-            # If we need to make room for a new entry, remove oldest entries
-            elif self.current_size_bytes + source_size > max_size_bytes:
+                del self.cache[cache_key]
+                self.modified_trees.pop(cache_key, None)
+            if self.current_size_bytes + source_size > max_size_bytes:
                 self._evict_entries(source_size)
 
             # Store a copy so the caller can walk the tree it just parsed.

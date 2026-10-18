@@ -111,6 +111,27 @@ def test_update_tree_evicts_when_the_replacement_grows_past_the_limit(tmp_path, 
     assert stored[1] == replacement
 
 
+def test_put_same_key_evicts_when_the_replacement_grows_past_the_limit(tmp_path, monkeypatch):
+    """put on an existing key evicts other entries before recording the new size."""
+    cache = _cache_with_limit(monkeypatch, 0.008)
+    limit = 0.008 * 1024 * 1024
+    kept_aside = tmp_path / "aside.py"
+    growing = tmp_path / "growing.py"
+    _put_sized(cache, kept_aside, b"a" * 4000, 2.0)
+    _put_sized(cache, growing, b"b" * 2000, 1.0)
+
+    replacement = b"c" * 6000
+    cache.put(growing, "python", get_parser("python").parse(replacement), replacement)
+
+    stored_bytes = sum(len(source) for _, source, _ in cache.cache.values())
+    assert stored_bytes == cache.current_size_bytes
+    assert cache.current_size_bytes <= limit
+    assert cache._get_cache_key(kept_aside, "python") not in cache.cache
+    stored = cache.get(growing, "python")
+    assert stored is not None
+    assert stored[1] == replacement
+
+
 def test_update_tree_stores_a_copy(tmp_path, monkeypatch):
     """update_tree replaces the entry with a copy of the tree it was given."""
     cache = _isolated_cache(monkeypatch)
