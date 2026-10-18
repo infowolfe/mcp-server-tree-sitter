@@ -45,6 +45,7 @@ from mcp_server_tree_sitter.tools.query_builder import (
     build_compound_query,
     describe_node_types,
 )
+from mcp_server_tree_sitter.tools.search import find_similar_code as ast_find_similar
 from mcp_server_tree_sitter.tools.search import query_code, search_text
 
 
@@ -375,34 +376,19 @@ def find_similar_code(
     threshold: float = 0.8,
     max_results: int = 10,
 ) -> list[dict[str, Any]]:
-    """Find similar code to a snippet."""
-    # This is a simple implementation that uses text search
+    """Find code structurally similar to a snippet."""
     project_registry = get_project_registry()
+    language_registry = get_language_registry()
+    tree_cache = get_tree_cache()
 
-    # Map language names to file extensions
-    extension_map = {
-        "python": "py",
-        "javascript": "js",
-        "typescript": "ts",
-        "rust": "rs",
-        "go": "go",
-        "java": "java",
-        "c": "c",
-        "cpp": "cpp",
-        "ruby": "rb",
-        "swift": "swift",
-        "kotlin": "kt",
-    }
-
-    # Get the appropriate file extension for the language
-    extension = extension_map.get(language, language) if language else None
-    file_pattern = f"**/*.{extension}" if extension else None
-
-    return search_text(
+    return ast_find_similar(
         project_registry.get_project(project),
         snippet,
-        file_pattern=file_pattern,
-        max_results=max_results,
+        language_registry,
+        tree_cache,
+        language,
+        threshold,
+        max_results,
     )
 
 
