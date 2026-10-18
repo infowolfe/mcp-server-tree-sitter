@@ -204,7 +204,7 @@ def query_code(
             # Execute query
             lang = language_registry.get_language(language)
 
-            from ..utils.tree_sitter_helpers import create_query, query_captures
+            from ..utils.tree_sitter_helpers import create_query, get_node_text, query_captures
 
             query = create_query(lang, query_string)
 
@@ -222,12 +222,7 @@ def query_code(
                         if max_results is not None and len(results) >= max_results:
                             break
 
-                        try:
-                            from ..utils.tree_sitter_helpers import get_node_text
-
-                            text = get_node_text(node, source_bytes, decode=True)
-                        except Exception:
-                            text = "<binary data>"
+                        text = get_node_text(node, source_bytes, decode=True)
 
                         if compact:
                             result: dict[str, Any] = {"capture": capture_name, "text": text}
@@ -272,12 +267,7 @@ def query_code(
                     if max_results is not None and len(results) >= max_results:
                         break
 
-                    try:
-                        from ..utils.tree_sitter_helpers import get_node_text
-
-                        text = get_node_text(node, source_bytes, decode=True)
-                    except Exception:
-                        text = "<binary data>"
+                    text = get_node_text(node, source_bytes, decode=True)
 
                     if compact:
                         result = {"capture": capture_name, "text": text}
@@ -295,7 +285,7 @@ def query_code(
                             result["text"] = text
 
                     results.append(result)
-        except Exception as e:
+        except OSError as e:
             raise QueryError(f"Error querying {file_path}: {e}") from e
     else:
         # Query across multiple files
@@ -304,7 +294,12 @@ def query_code(
 
         files_to_process = _files_for_language(root, language_registry, language)
 
-        # Process files in parallel
+        # Compile once. A bad query must raise here. The per-file loop used to
+        # catch every exception and report that file as having no matches.
+        from ..utils.tree_sitter_helpers import create_query
+
+        create_query(language_registry.get_language(language), query_string)
+
         def process_file(rel_path: str) -> list[dict[str, Any]]:
             try:
                 return query_code(
@@ -316,22 +311,19 @@ def query_code(
                     language,
                     max_results if max_results is None else max_results - len(results),
                     include_snippets,
+                    capture_filter,
+                    compact,
                 )
-            except Exception:
+            except (SecurityError, QueryError):
                 logger.debug("Skipping %s because the query failed", rel_path, exc_info=True)
                 return []
 
-        # Process files until we reach max_results
         for file in files_to_process:
-            try:
-                file_results = process_file(file)
-                results.extend(file_results)
+            file_results = process_file(file)
+            results.extend(file_results)
 
-                if max_results is not None and len(results) >= max_results:
-                    break
-            except Exception:
-                logger.debug("Skipping %s during a project query", file, exc_info=True)
-                continue
+            if max_results is not None and len(results) >= max_results:
+                break
 
     return results[:max_results] if max_results is not None else results
 
@@ -399,10 +391,12 @@ def _iter_top_level_blocks(tree: Any) -> list:
         if child is None:
             continue
         blocks.append(child)
-        # Also yield nested definitions (methods inside classes)
+        # Methods sit under the class body block, not as direct children of the class.
         if child.type in ("class_definition", "class_declaration", "impl_item"):
-            for j in range(child.child_count):
-                nested = child.child(j)
+            body = child.child_by_field_name("body")
+            container = body if body is not None else child
+            for j in range(container.child_count):
+                nested = container.child(j)
                 if nested is not None and nested.type in (
                     "function_definition",
                     "function_declaration",

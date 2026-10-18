@@ -112,8 +112,12 @@ X = 1
 
     assert "function_definition" in types
     assert "class_definition" in types
-    # Should find more than just the top-level function
-    assert len(blocks) >= 3  # foo, Bar, X=1
+    # foo, the method under Bar's body, Bar, and the assignment
+    function_text = [
+        source[block.start_byte : block.end_byte].decode() for block in blocks if block.type == "function_definition"
+    ]
+    assert any("def method" in text for text in function_text)
+    assert len(blocks) >= 4
 
 
 def test_find_similar_function(project):
