@@ -94,7 +94,6 @@ class ServerContext:
         self,
         config_path: str | None = None,
         cache_enabled: bool | None = None,
-        max_file_size_mb: int | None = None,
         log_level: str | None = None,
     ) -> dict[str, Any]:
         """Configure the server."""
@@ -109,10 +108,6 @@ class ServerContext:
             self.config_manager.update_value("cache.enabled", cache_enabled)
             self.tree_cache.set_enabled(cache_enabled)
             self.content_cache.set_enabled(cache_enabled)
-
-        if max_file_size_mb is not None:
-            logger.info(f"Setting security.max_file_size_mb to {max_file_size_mb}")
-            self.config_manager.update_value("security.max_file_size_mb", max_file_size_mb)
 
         if log_level is not None:
             logger.info(f"Setting log_level to {log_level}")

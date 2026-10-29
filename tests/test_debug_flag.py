@@ -254,7 +254,7 @@ def test_log_message_levels():
 
     try:
         # Test variable for configuration
-        os.environ["MCP_TS_CACHE_MAX_SIZE_MB"] = "256"
+        os.environ["MCP_TS_CACHE_TTL_SECONDS"] = "900"
 
         # Create a StringIO to capture log output
         log_output = io.StringIO()

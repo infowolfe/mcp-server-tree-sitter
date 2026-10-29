@@ -35,7 +35,6 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
     def configure(
         config_path: str | None = None,
         cache_enabled: bool | None = None,
-        max_file_size_mb: int | None = None,
         log_level: str | None = None,
     ) -> dict[str, Any]:
         """Configure the server.
@@ -43,7 +42,6 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
         Args:
             config_path: Path to YAML config file
             cache_enabled: Whether to enable parse tree caching
-            max_file_size_mb: Maximum file size in MB
             log_level: Logging level (DEBUG, INFO, WARNING, ERROR)
 
         Returns:
@@ -53,8 +51,7 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
         initial_config = config_manager.get_config()
         logger.info(
             f"Initial configuration: "
-            f"cache.max_size_mb = {initial_config.cache.max_size_mb}, "
-            f"security.max_file_size_mb = {initial_config.security.max_file_size_mb}, "
+            f"cache.ttl_seconds = {initial_config.cache.ttl_seconds}, "
             f"language.default_max_depth = {initial_config.language.default_max_depth}"
         )
 
@@ -77,10 +74,6 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
             config_manager.update_value("cache.enabled", cache_enabled)
             tree_cache.set_enabled(cache_enabled)
             container.content_cache.set_enabled(cache_enabled)
-
-        if max_file_size_mb is not None:
-            logger.info(f"Setting security.max_file_size_mb to {max_file_size_mb}")
-            config_manager.update_value("security.max_file_size_mb", max_file_size_mb)
 
         if log_level is not None:
             logger.info(f"Setting log_level to {log_level}")

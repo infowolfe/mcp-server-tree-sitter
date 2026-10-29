@@ -37,8 +37,8 @@ def test_config_manager_initialization():
     config = manager.get_config()
 
     # Check default values
-    assert config.cache.max_size_mb == 100
-    assert config.security.max_file_size_mb == 5
+    assert config.cache.ttl_seconds == 300
+    assert ".git" in config.security.excluded_dirs
     assert config.language.default_max_depth == 5
 
 
@@ -52,8 +52,8 @@ def test_config_manager_load_from_file(temp_yaml_file):
     config = manager.get_config()
 
     # Check loaded values
-    assert config.cache.max_size_mb == 256
-    assert config.security.max_file_size_mb == 10
+    assert config.cache.ttl_seconds == 3600
+    assert ".cache" in config.security.excluded_dirs
     assert config.language.default_max_depth == 7
 
 
@@ -65,13 +65,13 @@ def test_config_manager_update_values():
     manager = ConfigurationManager()
 
     # Update values
-    manager.update_value("cache.max_size_mb", 512)
-    manager.update_value("security.max_file_size_mb", 20)
+    manager.update_value("cache.ttl_seconds", 900)
+    manager.update_value("language.default_max_depth", 9)
 
     # Check updated values
     config = manager.get_config()
-    assert config.cache.max_size_mb == 512
-    assert config.security.max_file_size_mb == 20
+    assert config.cache.ttl_seconds == 900
+    assert config.language.default_max_depth == 9
 
 
 def test_config_manager_to_dict():
@@ -86,29 +86,27 @@ def test_config_manager_to_dict():
     assert "cache" in config_dict
     assert "security" in config_dict
     assert "language" in config_dict
-    assert config_dict["cache"]["max_size_mb"] == 100
+    assert config_dict["cache"]["ttl_seconds"] == 300
 
 
 def test_env_overrides_defaults(monkeypatch):
     """Environment variables should override hard-coded defaults."""
-    monkeypatch.setenv("MCP_TS_CACHE_MAX_SIZE_MB", "512")
+    monkeypatch.setenv("MCP_TS_CACHE_TTL_SECONDS", "900")
 
     from mcp_server_tree_sitter.config import ConfigurationManager
 
     mgr = ConfigurationManager()
     cfg = mgr.get_config()
 
-    assert cfg.cache.max_size_mb == 512, "Environment variable should override default value"
-    # ensure other defaults stay intact
-    assert cfg.security.max_file_size_mb == 5
+    assert cfg.cache.ttl_seconds == 900, "Environment variable should override default value"
     assert cfg.language.default_max_depth == 5
 
 
 def test_env_overrides_yaml(temp_yaml_file, monkeypatch):
     """Environment variables should take precedence over YAML values."""
-    # YAML sets 256; env var must win with 1024
-    monkeypatch.setenv("MCP_TS_CACHE_MAX_SIZE_MB", "1024")
-    monkeypatch.setenv("MCP_TS_SECURITY_MAX_FILE_SIZE_MB", "15")
+    # YAML sets 3600; env var must win with 90
+    monkeypatch.setenv("MCP_TS_CACHE_TTL_SECONDS", "90")
+    monkeypatch.setenv("MCP_TS_LANGUAGE_DEFAULT_MAX_DEPTH", "3")
 
     from mcp_server_tree_sitter.config import ConfigurationManager
 
@@ -116,5 +114,5 @@ def test_env_overrides_yaml(temp_yaml_file, monkeypatch):
     mgr.load_from_file(temp_yaml_file)
     cfg = mgr.get_config()
 
-    assert cfg.cache.max_size_mb == 1024, "Environment variable should override YAML value"
-    assert cfg.security.max_file_size_mb == 15, "Environment variable should override YAML value"
+    assert cfg.cache.ttl_seconds == 90, "Environment variable should override YAML value"
+    assert cfg.language.default_max_depth == 3, "Environment variable should override YAML value"

@@ -11,10 +11,9 @@ from mcp_server_tree_sitter.language.registry import LanguageRegistry
 
 def _isolated_cache(monkeypatch) -> TreeCache:
     """A cache that does not consult the process-wide config."""
-    cache = TreeCache(max_size_mb=10, ttl_seconds=300, enabled=True)
+    cache = TreeCache(ttl_seconds=300, enabled=True)
     monkeypatch.setattr(cache, "_is_cache_enabled", lambda: True)
     monkeypatch.setattr(cache, "_get_ttl_seconds", lambda: 300)
-    monkeypatch.setattr(cache, "_get_max_size_mb", lambda: 10.0)
     return cache
 
 
@@ -57,79 +56,42 @@ def test_get_and_put_do_not_share_the_stored_tree(tmp_path, monkeypatch):
     assert again[0].root_node.end_byte == original_end
 
 
-def _cache_with_limit(monkeypatch, max_size_mb: float) -> TreeCache:
-    """A cache whose size limit does not come from process config."""
-    cache = TreeCache(max_size_mb=1, ttl_seconds=300, enabled=True)
-    monkeypatch.setattr(cache, "_is_cache_enabled", lambda: True)
-    monkeypatch.setattr(cache, "_get_ttl_seconds", lambda: 300)
-    monkeypatch.setattr(cache, "_get_max_size_mb", lambda: max_size_mb)
-    return cache
-
-
-def _put_sized(cache: TreeCache, path, payload: bytes, timestamp: float | None = None) -> None:
-    path.write_bytes(payload)
-    parsed = get_parser("python").parse(payload)
-    cache.put(path, "python", parsed, payload)
-    if timestamp is None:
-        return
-    key = cache._get_cache_key(path, "python")
-    tree, source, _timestamp = cache.cache[key]
-    cache.cache[key] = (tree, source, timestamp)
-
-
-def test_small_cache_evicts_enough_for_the_new_entry(tmp_path, monkeypatch):
-    """A cache under 10KB frees the deficit, not half its current size."""
-    cache = _cache_with_limit(monkeypatch, 0.008)
-    limit = 0.008 * 1024 * 1024
-    older = tmp_path / "older.py"
-    newer = tmp_path / "newer.py"
-    incoming = tmp_path / "incoming.py"
-
-    _put_sized(cache, older, b"a" * 4200, 1.0)
-    _put_sized(cache, newer, b"b" * 3800, 2.0)
-    _put_sized(cache, incoming, b"c" * 5000)
-
-    assert cache.current_size_bytes <= limit
-    assert cache.get(incoming, "python") is not None
-
-
-def test_update_tree_evicts_when_the_replacement_grows_past_the_limit(tmp_path, monkeypatch):
-    """Growing a cached entry evicts older entries before the size is recorded."""
-    cache = _cache_with_limit(monkeypatch, 0.008)
-    limit = 0.008 * 1024 * 1024
-    kept_aside = tmp_path / "aside.py"
+def test_put_keeps_a_large_replacement_and_its_neighbor(tmp_path, monkeypatch):
+    """A bigger same-key replacement stays, and the other entry stays with it."""
+    cache = _isolated_cache(monkeypatch)
+    aside = tmp_path / "aside.py"
     growing = tmp_path / "growing.py"
-    _put_sized(cache, kept_aside, b"a" * 4000, 1.0)
-    _put_sized(cache, growing, b"b" * 2000, 2.0)
-
-    replacement = b"c" * 6000
-    cache.update_tree(growing, "python", get_parser("python").parse(replacement), replacement)
-
-    assert cache.current_size_bytes <= limit
-    stored = cache.get(growing, "python")
-    assert stored is not None
-    assert stored[1] == replacement
-
-
-def test_put_same_key_evicts_when_the_replacement_grows_past_the_limit(tmp_path, monkeypatch):
-    """put on an existing key evicts other entries before recording the new size."""
-    cache = _cache_with_limit(monkeypatch, 0.008)
-    limit = 0.008 * 1024 * 1024
-    kept_aside = tmp_path / "aside.py"
-    growing = tmp_path / "growing.py"
-    _put_sized(cache, kept_aside, b"a" * 4000, 2.0)
-    _put_sized(cache, growing, b"b" * 2000, 1.0)
+    aside_source = b"a" * 4000
+    aside.write_bytes(aside_source)
+    growing.write_bytes(b"b" * 2000)
+    cache.put(aside, "python", get_parser("python").parse(aside_source), aside_source)
+    small = growing.read_bytes()
+    cache.put(growing, "python", get_parser("python").parse(small), small)
 
     replacement = b"c" * 6000
     cache.put(growing, "python", get_parser("python").parse(replacement), replacement)
 
-    stored_bytes = sum(len(source) for _, source, _ in cache.cache.values())
-    assert stored_bytes == cache.current_size_bytes
-    assert cache.current_size_bytes <= limit
-    assert cache._get_cache_key(kept_aside, "python") not in cache.cache
+    kept = cache.get(aside, "python")
     stored = cache.get(growing, "python")
+    assert kept is not None
+    assert kept[1] == aside_source
     assert stored is not None
     assert stored[1] == replacement
+
+
+def test_disabled_cache_does_not_store(tmp_path, monkeypatch):
+    """put and update_tree leave the cache empty when caching is off."""
+    cache = TreeCache(ttl_seconds=300, enabled=False)
+    monkeypatch.setattr(cache, "_is_cache_enabled", lambda: False)
+    source = b"x = 1\n"
+    path = tmp_path / "off.py"
+    path.write_bytes(source)
+    parsed = get_parser("python").parse(source)
+
+    cache.put(path, "python", parsed, source)
+    cache.update_tree(path, "python", parsed, source)
+
+    assert cache.cache == {}
 
 
 def test_update_tree_stores_a_copy(tmp_path, monkeypatch):

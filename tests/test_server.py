@@ -27,12 +27,10 @@ def mock_container():
 
     # Create mock nested objects with proper attributes
     mock_cache = MagicMock()
-    mock_cache.max_size_mb = 100
     mock_cache.enabled = True
     mock_cache.ttl_seconds = 300
 
     mock_security = MagicMock()
-    mock_security.max_file_size_mb = 5
     mock_security.excluded_dirs = [".git", "node_modules", "__pycache__"]
 
     mock_language = MagicMock()
@@ -53,11 +51,9 @@ def mock_container():
     container.config_manager.to_dict.return_value = {
         "cache": {
             "enabled": True,
-            "max_size_mb": 100,
             "ttl_seconds": 300,
         },
         "security": {
-            "max_file_size_mb": 5,
             "excluded_dirs": [".git", "node_modules", "__pycache__"],
         },
         "language": {
@@ -106,15 +102,6 @@ def test_configure_with_context_cache_enabled(mock_container):
     mock_container.tree_cache.set_enabled.assert_called_with(False)
 
 
-def test_configure_with_context_max_file_size(mock_container):
-    """Test configuration with max_file_size_mb setting."""
-    # Call configure_with_context with max_file_size_mb=20
-    configure_with_context(mock_container, max_file_size_mb=20)
-
-    # Verify update_value was called with correct parameters
-    mock_container.config_manager.update_value.assert_called_with("security.max_file_size_mb", 20)
-
-
 def test_configure_with_context_log_level(mock_container):
     """Test configuration with log_level setting."""
     # Call configure_with_context with log_level="DEBUG"
@@ -155,7 +142,7 @@ def test_configure_with_context_config_path(mock_container):
         temp_file.write("""
 cache:
   enabled: true
-  max_size_mb: 200
+  ttl_seconds: 600
 """)
         temp_file.flush()
         config_path = temp_file.name

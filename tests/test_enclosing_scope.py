@@ -12,8 +12,6 @@ import pytest
 from tree_sitter_language_pack import get_parser
 
 from mcp_server_tree_sitter.api import get_language_registry, get_project_registry, get_tree_cache
-from mcp_server_tree_sitter.di import get_container
-from mcp_server_tree_sitter.exceptions import FileAccessError
 from mcp_server_tree_sitter.language.scope_types import SCOPE_TYPES, kind_for_node_type
 from mcp_server_tree_sitter.tools.ast_operations import get_enclosing_scope
 from tests.test_helpers import register_project_tool
@@ -511,31 +509,6 @@ def test_cpp_method_and_reference_declarator(tmp_path: Path) -> None:
     assert reference is not None
     assert reference["kind"] == "function"
     assert reference["name"] == "ref"
-
-
-def test_oversize_file_is_rejected_before_parse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = "scope-oversize"
-    path = _register(tmp_path, project, "big.py", "x = 1\n")
-    project_obj = get_project_registry().get_project(project)
-    language_registry = get_language_registry()
-    tree_cache = get_tree_cache()
-
-    first = get_enclosing_scope(project_obj, path, 0, 0, language_registry, tree_cache)
-    assert first is not None
-
-    def fail_parse(*_args: Any, **_kwargs: Any) -> None:
-        raise AssertionError("parse_file must not run after the size check fails")
-
-    monkeypatch.setattr("mcp_server_tree_sitter.tools.ast_operations.parse_file", fail_parse)
-
-    config_manager = get_container().config_manager
-    original = config_manager.get_config().security.max_file_size_mb
-    config_manager.update_value("security.max_file_size_mb", 0)
-    try:
-        with pytest.raises(FileAccessError):
-            get_enclosing_scope(project_obj, path, 0, 0, language_registry, tree_cache)
-    finally:
-        config_manager.update_value("security.max_file_size_mb", original)
 
 
 SWIFT_SOURCE = """struct S {

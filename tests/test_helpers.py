@@ -81,10 +81,6 @@ def temp_config(**kwargs):
             original_values["content_cache.enabled"] = container.content_cache.enabled
             container.content_cache.set_enabled(value)
 
-        if key == "cache.max_size_mb":
-            original_values["tree_cache.max_size_mb"] = container.tree_cache._get_max_size_mb()
-            container.tree_cache.set_max_size_mb(value)
-
         # Handle log level specially
         if key == "log_level":
             # Save the original logger level
@@ -109,8 +105,6 @@ def temp_config(**kwargs):
                 container.tree_cache.set_enabled(value)
             elif key == "content_cache.enabled":
                 container.content_cache.set_enabled(value)
-            elif key == "tree_cache.max_size_mb":
-                container.tree_cache.set_max_size_mb(value)
             elif key == "root_logger_level":
                 # Restore original logger level
                 root_logger = logging.getLogger("mcp_server_tree_sitter")
@@ -431,7 +425,6 @@ def clear_cache(project: str | None = None, file_path: str | None = None) -> dic
 def configure(
     config_path: str | None = None,
     cache_enabled: bool | None = None,
-    max_file_size_mb: int | None = None,
     log_level: str | None = None,
 ) -> dict[str, Any]:
     """Configure the server using the DI container."""
@@ -449,10 +442,6 @@ def configure(
         config_manager.update_value("cache.enabled", cache_enabled)
         container.tree_cache.set_enabled(cache_enabled)
         container.content_cache.set_enabled(cache_enabled)
-
-    if max_file_size_mb is not None:
-        logging.info(f"Setting security.max_file_size_mb to {max_file_size_mb}")
-        config_manager.update_value("security.max_file_size_mb", max_file_size_mb)
 
     if log_level is not None:
         logging.info(f"Setting log_level to {log_level}")
@@ -474,7 +463,6 @@ def configure_with_context(
     context: Any,
     config_path: str | None = None,
     cache_enabled: bool | None = None,
-    max_file_size_mb: int | None = None,
     log_level: str | None = None,
 ) -> tuple[dict[str, Any], Any]:
     """
@@ -484,5 +472,5 @@ def configure_with_context(
     function that accepts a context parameter but uses the container internally.
     """
     # Just delegate to the regular configure function and return current config
-    result = configure(config_path, cache_enabled, max_file_size_mb, log_level)
+    result = configure(config_path, cache_enabled, log_level)
     return result, get_container().get_config()

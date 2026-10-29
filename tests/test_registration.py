@@ -60,9 +60,9 @@ def mock_container():
     # Set up config
     mock_config = MagicMock(spec=ServerConfig)
     mock_config.security = MagicMock()
-    mock_config.security.max_file_size_mb = 5
     mock_config.cache = MagicMock()
     mock_config.cache.enabled = True
+    mock_config.cache.ttl_seconds = 300
     mock_config.language = MagicMock()
     mock_config.language.default_max_depth = 5
     mock_config.log_level = "INFO"
@@ -175,11 +175,10 @@ def test_configure_tool_updates_config(mock_mcp_server, mock_container):
     register_tools(mock_mcp_server, mock_container)
 
     # Call the tool and discard result
-    mock_mcp_server.tools["configure"](cache_enabled=False, max_file_size_mb=10, log_level="DEBUG")
+    mock_mcp_server.tools["configure"](cache_enabled=False, log_level="DEBUG")
 
     # Verify the config manager was updated
     mock_container.config_manager.update_value.assert_any_call("cache.enabled", False)
-    mock_container.config_manager.update_value.assert_any_call("security.max_file_size_mb", 10)
     mock_container.config_manager.update_value.assert_any_call("log_level", "DEBUG")
     mock_container.tree_cache.set_enabled.assert_called_with(False)
     mock_container.content_cache.set_enabled.assert_called_with(False)

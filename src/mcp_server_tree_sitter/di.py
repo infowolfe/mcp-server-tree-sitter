@@ -32,7 +32,6 @@ class DependencyContainer:
             prefer_installed_grammars=self._config.language.prefer_installed_grammars
         )
         self.tree_cache = TreeCache(
-            max_size_mb=self._config.cache.max_size_mb,
             ttl_seconds=self._config.cache.ttl_seconds,
             enabled=self._config.cache.enabled,
         )

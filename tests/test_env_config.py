@@ -32,25 +32,20 @@ def temp_yaml_file():
 def test_env_overrides_defaults(monkeypatch):
     """Environment variables should override hard-coded defaults."""
     # Using single underscore format that matches current implementation
-    monkeypatch.setenv("MCP_TS_CACHE_MAX_SIZE_MB", "512")
+    monkeypatch.setenv("MCP_TS_CACHE_TTL_SECONDS", "900")
 
     mgr = ConfigurationManager()
     cfg = mgr.get_config()
 
-    assert cfg.cache.max_size_mb == 512, "Environment variable should override default value"
-    # ensure other defaults stay intact
-    assert cfg.security.max_file_size_mb == 5
+    assert cfg.cache.ttl_seconds == 900, "Environment variable should override default value"
     assert cfg.language.default_max_depth == 5
 
 
 def test_env_overrides_yaml(temp_yaml_file, monkeypatch):
     """Environment variables should take precedence over YAML values."""
-    # YAML sets 256; env var must win with 1024
-    # Using single underscore format that matches current implementation
-    monkeypatch.setenv("MCP_TS_CACHE_MAX_SIZE_MB", "1024")
-
-    # Also set a security env var to verify multiple variables work
-    monkeypatch.setenv("MCP_TS_SECURITY_MAX_FILE_SIZE_MB", "15")
+    # YAML sets 3600; env var must win with 90
+    monkeypatch.setenv("MCP_TS_CACHE_TTL_SECONDS", "90")
+    monkeypatch.setenv("MCP_TS_LANGUAGE_DEFAULT_MAX_DEPTH", "3")
 
     mgr = ConfigurationManager()
     # First load the YAML file
@@ -60,12 +55,10 @@ def test_env_overrides_yaml(temp_yaml_file, monkeypatch):
     cfg = mgr.get_config()
 
     # Verify environment variables override YAML settings
-    assert cfg.cache.max_size_mb == 1024, "Environment variable should override YAML values"
-    assert cfg.security.max_file_size_mb == 15, "Environment variable should override YAML values"
+    assert cfg.cache.ttl_seconds == 90, "Environment variable should override YAML values"
+    assert cfg.language.default_max_depth == 3, "Environment variable should override YAML values"
 
-    # But YAML values that aren't overridden by env vars should remain
-    assert cfg.cache.ttl_seconds == 3600
-    assert cfg.language.default_max_depth == 7
+    assert cfg.cache.enabled is True
     assert cfg.language.auto_install is True
 
 
@@ -82,14 +75,14 @@ def test_log_level_env_var(monkeypatch):
 def test_invalid_env_var_handling(monkeypatch):
     """Test that invalid environment variable values don't crash the system."""
     # Set an invalid value for an integer field
-    monkeypatch.setenv("MCP_TS_CACHE_MAX_SIZE_MB", "not_a_number")
+    monkeypatch.setenv("MCP_TS_CACHE_TTL_SECONDS", "not_a_number")
 
     # This should not raise an exception
     mgr = ConfigurationManager()
     cfg = mgr.get_config()
 
     # The default value should be used
-    assert cfg.cache.max_size_mb == 100, "Invalid values should fall back to defaults"
+    assert cfg.cache.ttl_seconds == 300, "Invalid values should fall back to defaults"
 
 
 def _hide_user_config(monkeypatch):
@@ -164,4 +157,4 @@ def test_absent_default_config_does_not_raise(monkeypatch):
     """A missing default config path stays quiet."""
     _hide_user_config(monkeypatch)
     manager = ConfigurationManager()
-    assert manager.get_config().cache.max_size_mb == 100
+    assert manager.get_config().cache.ttl_seconds == 300

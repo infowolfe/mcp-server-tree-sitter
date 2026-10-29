@@ -70,8 +70,7 @@ def diagnose_yaml_config(config_path: str) -> dict[str, Any]:
         # Get current config
         current_config = global_context.get_config()
         result["config_before"] = {
-            "cache.max_size_mb": current_config.cache.max_size_mb,
-            "security.max_file_size_mb": current_config.security.max_file_size_mb,
+            "cache.ttl_seconds": current_config.cache.ttl_seconds,
             "language.default_max_depth": current_config.language.default_max_depth,
         }
 
@@ -80,8 +79,7 @@ def diagnose_yaml_config(config_path: str) -> dict[str, Any]:
 
         # Before update
         result["new_config"] = {
-            "cache.max_size_mb": new_config.cache.max_size_mb,
-            "security.max_file_size_mb": new_config.security.max_file_size_mb,
+            "cache.ttl_seconds": new_config.cache.ttl_seconds,
             "language.default_max_depth": new_config.language.default_max_depth,
         }
 
@@ -90,8 +88,7 @@ def diagnose_yaml_config(config_path: str) -> dict[str, Any]:
 
         # After update
         result["config_after"] = {
-            "cache.max_size_mb": current_config.cache.max_size_mb,
-            "security.max_file_size_mb": current_config.security.max_file_size_mb,
+            "cache.ttl_seconds": current_config.cache.ttl_seconds,
             "language.default_max_depth": current_config.language.default_max_depth,
         }
 

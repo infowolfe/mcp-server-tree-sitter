@@ -25,9 +25,8 @@ def mock_dependencies():
     config = MagicMock(spec=ServerConfig)
     config.cache = MagicMock()
     config.cache.enabled = True
-    config.cache.max_size_mb = 100
+    config.cache.ttl_seconds = 300
     config.security = MagicMock()
-    config.security.max_file_size_mb = 5
     config.language = MagicMock()
     config.language.default_max_depth = 5
     config.log_level = "INFO"
@@ -232,19 +231,6 @@ def test_configure_cache_enabled(server_context, mock_dependencies):
     config_manager.update_value.assert_called_once_with("cache.enabled", False)
     tree_cache.set_enabled.assert_called_once_with(False)
     mock_dependencies["content_cache"].set_enabled.assert_called_once_with(False)
-    config_manager.to_dict.assert_called_once()
-
-
-def test_configure_max_file_size(server_context, mock_dependencies):
-    """Test that configure sets security.max_file_size_mb correctly."""
-    # Setup
-    config_manager = mock_dependencies["config_manager"]
-
-    # Call the method and discard result
-    server_context.configure(max_file_size_mb=10)
-
-    # Verify
-    config_manager.update_value.assert_called_once_with("security.max_file_size_mb", 10)
     config_manager.to_dict.assert_called_once()
 
 

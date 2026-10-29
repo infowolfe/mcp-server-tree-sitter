@@ -311,12 +311,10 @@ Create a YAML configuration file:
 ```yaml
 cache:
   enabled: true                # Enable/disable caching (default: true)
-  max_size_mb: 100             # Maximum in-memory parse cache in MB (default: 100)
   ttl_seconds: 300             # In-memory parse cache time-to-live in seconds (default: 300)
   # directory: null            # Shared analysis cache. Default: $XDG_CACHE_HOME/tree-sitter-mcp
 
 security:
-  max_file_size_mb: 5          # Maximum file size to process in MB (default: 5)
   excluded_dirs:               # Directories to exclude from processing
     - .git
     - node_modules
@@ -373,18 +371,18 @@ By default, all parsers are loaded on-demand when first needed. For optimal perf
 You can also configure specific settings:
 
 ```
-configure(cache_enabled=True, max_file_size_mb=10, log_level="DEBUG")
+configure(cache_enabled=True, log_level="DEBUG")
 ```
 
 Or use environment variables:
 
 ```bash
-export MCP_TS_CACHE_MAX_SIZE_MB=256
+export MCP_TS_CACHE_TTL_SECONDS=3600
 export MCP_TS_LOG_LEVEL=DEBUG
 export MCP_TS_CONFIG_PATH=/path/to/config.yaml
 ```
 
-Environment variables use the format `MCP_TS_SECTION_SETTING` (e.g., `MCP_TS_CACHE_MAX_SIZE_MB`) for section settings, or `MCP_TS_SETTING` (e.g., `MCP_TS_LOG_LEVEL`) for top-level settings.
+Environment variables use the format `MCP_TS_SECTION_SETTING` (e.g., `MCP_TS_CACHE_TTL_SECONDS`) for section settings, or `MCP_TS_SETTING` (e.g., `MCP_TS_LOG_LEVEL`) for top-level settings.
 
 Configuration values are applied in this order of precedence:
 1. Environment variables (highest)

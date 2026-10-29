@@ -36,7 +36,6 @@ def mock_config():
     """Create a mock configuration for testing."""
     config = MagicMock()
     config.cache.enabled = True
-    config.security.max_file_size_mb = 10
     config.log_level = "INFO"
     return config
 

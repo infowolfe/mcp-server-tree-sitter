@@ -149,7 +149,7 @@ log_level: DEBUG
 
 cache:
   enabled: true
-  max_size_mb: 100
+  ttl_seconds: 300
 """)
         temp_file.flush()
         temp_file_path = temp_file.name

@@ -16,6 +16,10 @@ def test_project():
     with tempfile.TemporaryDirectory() as temp_dir:
         project_path = Path(temp_dir)
 
+        # A marker keeps this directory as the project root. Without one,
+        # discovery walks up to a parent that has its own marker.
+        (project_path / "pyproject.toml").write_text("")
+
         # Create a simple Python file
         test_file = project_path / "test.py"
         with open(test_file, "w") as f:
@@ -130,33 +134,14 @@ def test_cache_enabled_setting(test_project):
             tree_cache.put = original_put
 
 
-def test_security_file_size_limit(test_project):
-    """Test that security.max_file_size_mb prevents processing large files."""
-    # Create a larger file
+def test_large_file_is_parsed(test_project):
+    """A file past the old 5 MB cap is still parsed."""
     large_file_path = Path(test_project["path"]) / "large.py"
+    large_file_path.write_bytes(b"# " + b"x" * (6 * 1024 * 1024) + b"\n")
 
-    # Generate a file just over 1MB
-    with open(large_file_path, "w") as f:
-        # Create a comment line with approx 1000 chars
-        comment_line = "# " + "X" * 998 + "\n"
-        # Write ~1100 lines for a ~1.1MB file
-        f.writelines(comment_line for _ in range(1100))
-
-    # Set a 1MB file size limit
-    with temp_config(**{"security.max_file_size_mb": 1}):
-        with pytest.raises(FileAccessError) as excinfo:
-            # This should raise a FileAccessError that wraps the SecurityError
-            get_ast(project=test_project["name"], path="large.py")
-
-        # Verify the error message mentions file size
-        assert "File too large" in str(excinfo.value)
-
-    # Now set a 2MB limit
-    with temp_config(**{"security.max_file_size_mb": 2}):
-        # This should succeed
-        result = get_ast(project=test_project["name"], path="large.py")
-        assert result is not None
-        assert "tree" in result
+    result = get_ast(project=test_project["name"], path="large.py")
+    assert result is not None
+    assert "tree" in result
 
 
 def test_excluded_dirs_setting(test_project):

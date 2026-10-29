@@ -14,8 +14,7 @@ def test_config_default() -> None:
 
     # Check defaults
     assert config.cache.enabled is True
-    assert config.cache.max_size_mb == 100
-    assert config.security.max_file_size_mb == 5
+    assert config.cache.ttl_seconds == 300
     assert ".git" in config.security.excluded_dirs
 
 

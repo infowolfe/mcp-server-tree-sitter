@@ -20,16 +20,13 @@ class TreeCache:
 
     def __init__(
         self,
-        max_size_mb: int | None = None,
         ttl_seconds: int | None = None,
         enabled: bool = True,
     ) -> None:
-        """Initialize the tree cache with explicit size, TTL, and enabled settings."""
+        """Initialize the tree cache with explicit TTL and enabled settings."""
         self.cache: dict[str, tuple[Any, bytes, float]] = {}  # (tree, source, timestamp)
         self.lock = threading.RLock()
-        self.current_size_bytes = 0
         self.modified_trees: dict[str, bool] = {}
-        self.max_size_mb = max_size_mb or 100
         self.ttl_seconds = ttl_seconds or 300
         self.enabled = enabled
 
@@ -41,25 +38,9 @@ class TreeCache:
         """Set whether caching is enabled."""
         self.enabled = enabled
 
-    def set_max_size_mb(self, max_size_mb: int) -> None:
-        """Set maximum cache size in MB."""
-        self.max_size_mb = max_size_mb
-
     def set_ttl_seconds(self, ttl_seconds: int) -> None:
         """Set TTL for cache entries in seconds."""
         self.ttl_seconds = ttl_seconds
-
-    def _get_max_size_mb(self) -> float:
-        """Get current max size setting."""
-        # Always get the latest from container config
-        try:
-            from ..di import get_container
-
-            config = get_container().get_config()
-            return config.cache.max_size_mb if self.enabled else 0  # Return 0 if disabled
-        except (ImportError, AttributeError):
-            # Fallback to instance value if container unavailable
-            return self.max_size_mb
 
     def _get_ttl_seconds(self) -> int:
         """Get current TTL setting."""
@@ -81,7 +62,6 @@ class TreeCache:
 
             config = get_container().get_config()
             is_enabled = self.enabled and config.cache.enabled
-            # For very small caches, log the state
             if not is_enabled:
                 logger.debug(
                     f"Cache disabled: self.enabled={self.enabled}, config.cache.enabled={config.cache.enabled}"
@@ -125,8 +105,6 @@ class TreeCache:
                 if entry_age > ttl_seconds:
                     logger.debug(f"Cache entry expired: age={entry_age:.2f}s, ttl={ttl_seconds}s")
                     del self.cache[cache_key]
-                    # Approximate size reduction
-                    self.current_size_bytes -= len(source)
                     if cache_key in self.modified_trees:
                         del self.modified_trees[cache_key]
                     return None
@@ -155,39 +133,10 @@ class TreeCache:
         except (FileNotFoundError, OSError):
             return
 
-        source_size = len(source)
-
-        # Check if adding this entry would exceed cache size limit (using current max size)
-        max_size_mb = self._get_max_size_mb()
-        max_size_bytes = max_size_mb * 1024 * 1024
-
-        # If max_size is 0 or very small, disable caching
-        if max_size_bytes <= 1024:  # If less than 1KB, don't cache
-            logger.debug(f"Cache size too small: {max_size_mb}MB, skipping cache")
-            return
-
-        if source_size > max_size_bytes:
-            logger.warning(f"File too large to cache: {file_path} ({source_size / (1024 * 1024):.2f}MB)")
-            return
-
         with self.lock:
-            # Drop the old entry before eviction. Leaving it in place skips
-            # eviction, and a same-mtime replacement can then exceed the limit.
-            if cache_key in self.cache:
-                _, old_source, _ = self.cache[cache_key]
-                self.current_size_bytes -= len(old_source)
-                del self.cache[cache_key]
-                self.modified_trees.pop(cache_key, None)
-            if self.current_size_bytes + source_size > max_size_bytes:
-                self._evict_entries(source_size)
-
             # Store a copy so the caller can walk the tree it just parsed.
             self.cache[cache_key] = (_copy_tree(tree), source, time.time())
-            self.current_size_bytes += source_size
-            logger.debug(
-                f"Added entry to cache: {file_path}, size: {source_size / 1024:.1f}KB, "
-                f"total cache: {self.current_size_bytes / (1024 * 1024):.2f}MB"
-            )
+            logger.debug(f"Added entry to cache: {file_path}, size: {len(source) / 1024:.1f}KB")
 
             # Mark as not modified (fresh parse)
             self.modified_trees[cache_key] = False
@@ -233,86 +182,7 @@ class TreeCache:
             tree: Updated parsed tree
             source: Updated source bytes
         """
-        try:
-            cache_key = self._get_cache_key(file_path, language)
-        except (FileNotFoundError, OSError):
-            return
-
-        with self.lock:
-            if cache_key not in self.cache:
-                self.put(file_path, language, tree, source)
-                return
-
-            _, old_source, _ = self.cache[cache_key]
-            new_size = len(source)
-            max_size_bytes = self._get_max_size_mb() * 1024 * 1024
-            if max_size_bytes <= 1024 or new_size > max_size_bytes:
-                return
-
-            self.current_size_bytes -= len(old_source)
-            del self.cache[cache_key]
-            self.modified_trees.pop(cache_key, None)
-            if self.current_size_bytes + new_size > max_size_bytes:
-                self._evict_entries(new_size)
-
-            self.cache[cache_key] = (_copy_tree(tree), source, time.time())
-            self.current_size_bytes += new_size
-            self.modified_trees[cache_key] = False
-
-    def _evict_entries(self, required_bytes: int) -> None:
-        """Evict entries to make room for new data.
-
-        Args:
-            required_bytes: Number of bytes to make room for
-        """
-        # Get current max size from config
-        max_size_mb = self._get_max_size_mb()
-        max_size_bytes = max_size_mb * 1024 * 1024
-        deficit = self.current_size_bytes + required_bytes - max_size_bytes
-
-        if deficit <= 0 or not self.cache:
-            return
-
-        # Sort by timestamp (oldest first)
-        sorted_entries = sorted(self.cache.items(), key=lambda item: item[1][2])
-
-        bytes_freed = 0
-        entries_removed = 0
-
-        # Free the bytes the new entry needs. A small cache used to free half
-        # its current size, which stops short of this deficit.
-        force_removal = max_size_mb < 0.1
-        target_to_free = deficit
-        min_entries_to_remove = 1
-
-        if not (force_removal or max_size_bytes < 10 * 1024) and self.current_size_bytes > max_size_bytes * 0.9:
-            target_to_free += int(max_size_bytes * 0.2)
-            min_entries_to_remove = max(1, len(self.cache) // 4)
-
-        for key, (_, source, _) in sorted_entries:
-            # Remove entry
-            del self.cache[key]
-            if key in self.modified_trees:
-                del self.modified_trees[key]
-
-            entry_size = len(source)
-            bytes_freed += entry_size
-            self.current_size_bytes -= entry_size
-            entries_removed += 1
-
-            # Stop once we've freed enough space AND removed minimum entries
-            if bytes_freed >= target_to_free and entries_removed >= min_entries_to_remove:
-                break
-
-        # Log the eviction with appropriate level
-        log_msg = (
-            f"Evicted {entries_removed} cache entries, freed {bytes_freed / 1024:.1f}KB, "
-            f"current size: {self.current_size_bytes / (1024 * 1024):.2f}MB"
-        )
-        if force_removal:
-            logger.debug(log_msg)
-        else:
-            logger.info(log_msg)
+        self.put(file_path, language, tree, source)
 
     def invalidate(self, file_path: Path | None = None) -> None:
         """Invalidate cache entries.
@@ -326,13 +196,10 @@ class TreeCache:
                 # Clear entire cache
                 self.cache.clear()
                 self.modified_trees.clear()
-                self.current_size_bytes = 0
             else:
                 # Clear only entries for this file
                 keys_to_remove = [key for key in self.cache if str(file_path) in key]
                 for key in keys_to_remove:
-                    _, source, _ = self.cache[key]
-                    self.current_size_bytes -= len(source)
                     del self.cache[key]
                     if key in self.modified_trees:
                         del self.modified_trees[key]

@@ -24,7 +24,6 @@ def configure_with_context(
     container: DependencyContainer,
     config_path: str | None = None,
     cache_enabled: bool | None = None,
-    max_file_size_mb: int | None = None,
     log_level: str | None = None,
 ) -> tuple[dict[str, Any], ServerConfig]:
     """Configure the server with explicit context.
@@ -33,7 +32,6 @@ def configure_with_context(
         container: DependencyContainer instance
         config_path: Path to YAML config file
         cache_enabled: Whether to enable parse tree caching
-        max_file_size_mb: Maximum file size in MB
         log_level: Logging level (DEBUG, INFO, WARNING, ERROR)
 
     Returns:
@@ -45,8 +43,7 @@ def configure_with_context(
     initial_config = config_manager.get_config()
     logger.info(
         f"Initial configuration: "
-        f"cache.max_size_mb = {initial_config.cache.max_size_mb}, "
-        f"security.max_file_size_mb = {initial_config.security.max_file_size_mb}, "
+        f"cache.ttl_seconds = {initial_config.cache.ttl_seconds}, "
         f"language.default_max_depth = {initial_config.language.default_max_depth}"
     )
 
@@ -67,8 +64,7 @@ def configure_with_context(
         intermediate_config = config_manager.get_config()
         logger.info(
             f"Configuration after loading YAML: "
-            f"cache.max_size_mb = {intermediate_config.cache.max_size_mb}, "
-            f"security.max_file_size_mb = {intermediate_config.security.max_file_size_mb}, "
+            f"cache.ttl_seconds = {intermediate_config.cache.ttl_seconds}, "
             f"language.default_max_depth = {intermediate_config.language.default_max_depth}"
         )
 
@@ -78,10 +74,6 @@ def configure_with_context(
         config_manager.update_value("cache.enabled", cache_enabled)
         tree_cache.set_enabled(cache_enabled)
         container.content_cache.set_enabled(cache_enabled)
-
-    if max_file_size_mb is not None:
-        logger.info(f"Setting security.max_file_size_mb to {max_file_size_mb}")
-        config_manager.update_value("security.max_file_size_mb", max_file_size_mb)
 
     if log_level is not None:
         logger.info(f"Setting log_level to {log_level}")
@@ -95,8 +87,7 @@ def configure_with_context(
     config = config_manager.get_config()
     logger.info(
         f"Final configuration: "
-        f"cache.max_size_mb = {config.cache.max_size_mb}, "
-        f"security.max_file_size_mb = {config.security.max_file_size_mb}, "
+        f"cache.ttl_seconds = {config.cache.ttl_seconds}, "
         f"language.default_max_depth = {config.language.default_max_depth}"
     )
 
@@ -367,7 +358,7 @@ def main(
     config = container.get_config()
 
     # Update tree cache settings from config
-    container.tree_cache.set_max_size_mb(config.cache.max_size_mb)
+    container.tree_cache.set_ttl_seconds(config.cache.ttl_seconds)
     container.tree_cache.set_enabled(config.cache.enabled)
     container.content_cache.set_enabled(config.cache.enabled)
 

@@ -226,7 +226,7 @@ clear_cache()
 clear_cache(project="my-project")
 
 # Configure cache settings
-configure(cache_enabled=True, max_file_size_mb=10, log_level="DEBUG")
+configure(cache_enabled=True, log_level="DEBUG")
 
 # Diagnose configuration issues
 diagnose_config(config_path="/path/to/config.yaml")

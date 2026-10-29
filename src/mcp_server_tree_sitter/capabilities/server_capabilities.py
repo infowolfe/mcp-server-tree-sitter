@@ -129,15 +129,6 @@ def register_capabilities(mcp_server: Any) -> None:
                         "description": f"Cache enabled: {config.cache.enabled}",
                     }
                 )
-            if "max_file_size_mb".startswith(current_word):
-                # Store in variable to avoid line length error
-                size_mb = config.security.max_file_size_mb
-                suggestions.append(
-                    {
-                        "text": "max_file_size_mb",
-                        "description": f"Max file size: {size_mb} MB",
-                    }
-                )
             if "log_level".startswith(current_word):
                 suggestions.append(
                     {

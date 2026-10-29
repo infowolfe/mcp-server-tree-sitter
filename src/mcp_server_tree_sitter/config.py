@@ -1,7 +1,7 @@
 """Configuration management with explicit manager class.
 
 Environment variables can be used to override configuration settings with the following format:
-- MCP_TS_SECTION_SETTING - For section settings (e.g., MCP_TS_CACHE_MAX_SIZE_MB)
+- MCP_TS_SECTION_SETTING - For section settings (e.g., MCP_TS_CACHE_TTL_SECONDS)
 - MCP_TS_SETTING - For top-level settings (e.g., MCP_TS_LOG_LEVEL)
 
 The precedence order for configuration is:
@@ -33,7 +33,6 @@ class CacheConfig(BaseModel):
     """Configuration for caching behavior."""
 
     enabled: bool = True
-    max_size_mb: int = 100
     ttl_seconds: int = 300  # Time-to-live for cached items
     # Shared result directory. None uses MCP_TS_CACHE_DIR, then the XDG cache home.
     directory: str | None = None
@@ -42,7 +41,6 @@ class CacheConfig(BaseModel):
 class SecurityConfig(BaseModel):
     """Security settings."""
 
-    max_file_size_mb: int = 5
     excluded_dirs: list[str] = Field(
         default_factory=lambda: [".git", "node_modules", "__pycache__", ".venv", "venv", ".tox"]
     )
@@ -129,8 +127,8 @@ def update_config_from_env(config: ServerConfig) -> None:
     """Update configuration from environment variables.
 
     Supports two formats:
-        MCP_TS_CACHE__MAX_SIZE_MB  (double underscore = explicit section separator)
-        MCP_TS_CACHE_MAX_SIZE_MB   (single underscore = greedy first-part match)
+        MCP_TS_CACHE__TTL_SECONDS  (double underscore = explicit section separator)
+        MCP_TS_CACHE_TTL_SECONDS   (single underscore = greedy first-part match)
 
     Args:
         config: The ServerConfig object to update with environment variables
@@ -147,14 +145,14 @@ def update_config_from_env(config: ServerConfig) -> None:
         key = env_name[len(env_prefix) :]
         logger.debug(f"Processing environment variable: {env_name}, key after prefix removal: {key}")
 
-        # Double underscore format (MCP_TS_CACHE__MAX_SIZE_MB) — unambiguous
+        # Double underscore format (MCP_TS_CACHE__TTL_SECONDS) — unambiguous
         if "__" in key:
             dparts = key.lower().split("__", 1)
             section = dparts[0]
             setting = dparts[1]
             logger.debug(f"Double underscore format: section={section}, setting={setting}")
         else:
-            # Single underscore format (MCP_TS_CACHE_MAX_SIZE_MB) — greedy first-part match
+            # Single underscore format (MCP_TS_CACHE_TTL_SECONDS) — greedy first-part match
             parts = key.lower().split("_")
             if len(parts) > 1 and hasattr(config, parts[0]):
                 section = parts[0]
@@ -313,8 +311,8 @@ class ConfigurationManager:
 
             # Debug output before update
             self._logger.info(
-                f"Before update: cache.max_size_mb = {self._config.cache.max_size_mb}, "
-                f"security.max_file_size_mb = {self._config.security.max_file_size_mb}"
+                f"Before update: cache.enabled = {self._config.cache.enabled}, "
+                f"cache.ttl_seconds = {self._config.cache.ttl_seconds}"
             )
 
             # Better error handling for invalid YAML data
@@ -330,8 +328,8 @@ class ConfigurationManager:
 
                 # Debug output for new config
                 self._logger.info(
-                    f"New config: cache.max_size_mb = {new_config.cache.max_size_mb}, "
-                    f"security.max_file_size_mb = {new_config.security.max_file_size_mb}"
+                    f"New config: cache.enabled = {new_config.cache.enabled}, "
+                    f"cache.ttl_seconds = {new_config.cache.ttl_seconds}"
                 )
             except Exception:
                 self._logger.exception("Error creating ServerConfig from YAML data")
@@ -343,8 +341,8 @@ class ConfigurationManager:
 
             # Debug output after update
             self._logger.info(
-                f"After update: cache.max_size_mb = {self._config.cache.max_size_mb}, "
-                f"security.max_file_size_mb = {self._config.security.max_file_size_mb}"
+                f"After update: cache.enabled = {self._config.cache.enabled}, "
+                f"cache.ttl_seconds = {self._config.cache.ttl_seconds}"
             )
 
             # Apply environment variables AFTER loading YAML
@@ -354,8 +352,8 @@ class ConfigurationManager:
 
             # Log after applying environment variables to show final state
             self._logger.info(
-                f"After applying env vars: cache.max_size_mb = {self._config.cache.max_size_mb}, "
-                f"security.max_file_size_mb = {self._config.security.max_file_size_mb}"
+                f"After applying env vars: cache.enabled = {self._config.cache.enabled}, "
+                f"cache.ttl_seconds = {self._config.cache.ttl_seconds}"
             )
 
             # Apply configuration to dependencies
@@ -366,11 +364,9 @@ class ConfigurationManager:
 
                 # Update tree cache settings
                 self._logger.info(
-                    f"Setting tree cache: enabled={self._config.cache.enabled}, "
-                    f"size={self._config.cache.max_size_mb}MB, ttl={self._config.cache.ttl_seconds}s"
+                    f"Setting tree cache: enabled={self._config.cache.enabled}, ttl={self._config.cache.ttl_seconds}s"
                 )
                 container.tree_cache.set_enabled(self._config.cache.enabled)
-                container.tree_cache.set_max_size_mb(self._config.cache.max_size_mb)
                 container.tree_cache.set_ttl_seconds(self._config.cache.ttl_seconds)
                 container.content_cache.set_enabled(self._config.cache.enabled)
 
@@ -397,7 +393,7 @@ class ConfigurationManager:
         # Store original value for logging
         old_value = None
 
-        # Handle two levels deep for now (e.g., "cache.max_size_mb")
+        # Handle two levels deep for now (e.g., "cache.ttl_seconds")
         if len(parts) == 2:
             section, key = parts
 
@@ -524,8 +520,8 @@ def load_config(config_path: str | None = None) -> ServerConfig:
 
                     # Debug output before update
                     logger.info(
-                        f"New configuration loaded: cache.max_size_mb = {new_config.cache.max_size_mb}, "
-                        f"security.max_file_size_mb = {new_config.security.max_file_size_mb}"
+                        f"New configuration loaded: cache.enabled = {new_config.cache.enabled}, "
+                        f"cache.ttl_seconds = {new_config.cache.ttl_seconds}"
                     )
 
                     # Update the config by copying all attributes
@@ -534,8 +530,8 @@ def load_config(config_path: str | None = None) -> ServerConfig:
                     # Debug output after update
                     logger.info(f"Successfully loaded configuration from {path_to_load}")
                     logger.debug(
-                        f"Updated config: cache.max_size_mb = {config.cache.max_size_mb}, "
-                        f"security.max_file_size_mb = {config.security.max_file_size_mb}"
+                        f"Updated config: cache.enabled = {config.cache.enabled}, "
+                        f"cache.ttl_seconds = {config.cache.ttl_seconds}"
                     )
 
         except Exception:
@@ -549,8 +545,7 @@ def load_config(config_path: str | None = None) -> ServerConfig:
     update_config_from_env(config)
 
     logger.info(
-        f"Final configuration: cache.max_size_mb = {config.cache.max_size_mb}, "
-        f"security.max_file_size_mb = {config.security.max_file_size_mb}"
+        f"Final configuration: cache.enabled = {config.cache.enabled}, cache.ttl_seconds = {config.cache.ttl_seconds}"
     )
 
     return config

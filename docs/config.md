@@ -8,23 +8,21 @@ The MCP Tree-sitter Server can be configured using a YAML file with the followin
 
 ### Cache Settings
 
-Controls the in-memory parse cache and the shared analysis cache. `max_size_mb` and `ttl_seconds` apply to parse trees kept in the server process. Symbols, dependencies, and complexity results are stored on disk under `directory`, or `$XDG_CACHE_HOME/tree-sitter-mcp` when `directory` is omitted.
+Controls the in-memory parse cache and the shared analysis cache. `ttl_seconds` applies to parse trees kept in the server process. Symbols, dependencies, and complexity results are stored on disk under `directory`, or `$XDG_CACHE_HOME/tree-sitter-mcp` when `directory` is omitted.
 
 ```yaml
 cache:
   enabled: true                # Enable/disable caching (default: true)
-  max_size_mb: 100             # Maximum in-memory parse cache in MB (default: 100)
   ttl_seconds: 300             # In-memory parse cache time-to-live in seconds (default: 300)
   # directory: null            # Shared analysis cache. Default: $XDG_CACHE_HOME/tree-sitter-mcp
 ```
 
 ### Security Settings
 
-Controls security boundaries:
+A path must stay inside the project root. `excluded_dirs` are skipped. `allowed_extensions`, when set, limits the suffix.
 
 ```yaml
 security:
-  max_file_size_mb: 5          # Maximum file size to process in MB (default: 5)
   excluded_dirs:               # Directories to exclude from processing
     - .git
     - node_modules
@@ -66,11 +64,9 @@ Here's a complete example configuration file:
 ```yaml
 cache:
   enabled: true
-  max_size_mb: 256
   ttl_seconds: 3600
 
 security:
-  max_file_size_mb: 10
   excluded_dirs:
     - .git
     - node_modules
@@ -218,7 +214,7 @@ Use the `configure` MCP tool to apply configuration:
 configure(config_path="/path/to/config.yaml")
 
 # Set specific values
-configure(cache_enabled=True, max_file_size_mb=10, log_level="DEBUG")
+configure(cache_enabled=True, log_level="DEBUG")
 ```
 
 ### Using Environment Variables
@@ -226,13 +222,13 @@ configure(cache_enabled=True, max_file_size_mb=10, log_level="DEBUG")
 Set environment variables to configure the server:
 
 ```sh
-# Set cache size
-export MCP_TS_CACHE_MAX_SIZE_MB=256
+# Set parse-cache lifetime
+export MCP_TS_CACHE_TTL_SECONDS=3600
 
 # Set log level
 export MCP_TS_LOG_LEVEL=DEBUG
 
-# Set config file path 
+# Set config file path
 export MCP_TS_CONFIG_PATH=/path/to/config.yaml
 
 # Run the server
@@ -242,7 +238,7 @@ mcp run mcp_server_tree_sitter.server
 Environment variables use the format `MCP_TS_SECTION_SETTING` where:
 - `MCP_TS_` is the required prefix for all environment variables
 - `SECTION` corresponds to a configuration section (e.g., `CACHE`, `SECURITY`, `LANGUAGE`)
-- `SETTING` corresponds to a specific setting within that section (e.g., `MAX_SIZE_MB`, `MAX_FILE_SIZE_MB`)
+- `SETTING` corresponds to a specific setting within that section (e.g., `TTL_SECONDS`, `EXCLUDED_DIRS`)
 
 For top-level settings like `log_level`, the format is simply `MCP_TS_SETTING` (e.g., `MCP_TS_LOG_LEVEL`).
 
@@ -265,7 +261,7 @@ This precedence model was chosen for several important reasons:
 
 2. **Operational control**: System administrators and DevOps teams can set environment variables to enforce certain behaviors without worrying about code accidentally or intentionally overriding those settings.
 
-3. **Security boundaries**: Critical security settings like `max_file_size_mb` are better protected when environment variables take precedence, creating a hard boundary that code cannot override.
+3. **Security boundaries**: Path rules such as `excluded_dirs` and `allowed_extensions` stay with the operator when environment variables take precedence, so a YAML file or a later `configure()` call cannot replace them.
 
 4. **Debugging convenience**: Setting `MCP_TS_LOG_LEVEL=DEBUG` should reliably increase logging verbosity regardless of other configuration sources, making troubleshooting easier.
 
@@ -286,7 +282,7 @@ The server will look for configuration files in the following locations:
 
 1. Create a `.treesitter.yaml` file in your project root with your preferred settings
 2. Use the `configure` MCP tool with the path to your YAML file
-3. Adjust cache size based on your project size and available memory
+3. Set `cache.ttl_seconds` for how long parsed trees stay in memory
 
 ### For Server Developers
 
