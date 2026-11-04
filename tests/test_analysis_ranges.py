@@ -3,6 +3,8 @@
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from mcp_server_tree_sitter.di import get_container
 from mcp_server_tree_sitter.models.project import Project
 from mcp_server_tree_sitter.tools.analysis import extract_symbols, find_dependencies
@@ -75,3 +77,46 @@ from ..pkg import name as alias
     assert "np" not in modules
     assert "alias" not in modules
     assert "p" not in modules
+
+
+def test_symbol_read_error_fails_the_call(monkeypatch) -> None:
+    """A symbol-node read error fails the call and is not cached as a short list."""
+    source = "def hello_symbol_read_error_probe():\n    return 1\n"
+    tmp, project, registry = _project(source)
+
+    def unreadable(*_args, **_kwargs):
+        raise RuntimeError("unreadable node")
+
+    monkeypatch.setattr("mcp_server_tree_sitter.tools.analysis.get_node_text", unreadable)
+    try:
+        with pytest.raises(ValueError, match="Error extracting symbols") as extracted:
+            extract_symbols(project, "sample.py", registry)
+        assert isinstance(extracted.value.__cause__, RuntimeError)
+        monkeypatch.undo()
+        symbols = extract_symbols(project, "sample.py", registry)
+    finally:
+        tmp.cleanup()
+
+    names = [item["name"] for item in symbols["functions"]]
+    assert "hello_symbol_read_error_probe" in names
+
+
+def test_import_read_error_fails_the_call(monkeypatch) -> None:
+    """An import-node read error fails the call and is not cached as a short list."""
+    source = "import os  # import-read-error-probe-7f3a\n"
+    tmp, project, registry = _project(source)
+
+    def unreadable(*_args, **_kwargs):
+        raise RuntimeError("unreadable node")
+
+    monkeypatch.setattr("mcp_server_tree_sitter.tools.analysis.get_node_text", unreadable)
+    try:
+        with pytest.raises(ValueError, match="Error finding dependencies") as found:
+            find_dependencies(project, "sample.py", registry)
+        assert isinstance(found.value.__cause__, RuntimeError)
+        monkeypatch.undo()
+        dependencies = find_dependencies(project, "sample.py", registry)
+    finally:
+        tmp.cleanup()
+
+    assert "os" in dependencies["module"]

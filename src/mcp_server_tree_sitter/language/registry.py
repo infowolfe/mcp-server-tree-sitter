@@ -4,8 +4,11 @@ import logging
 import threading
 from typing import Any
 
+from tree_sitter_language_pack import DownloadError as PackDownloadError
+from tree_sitter_language_pack import LanguageNotFoundError as PackLanguageNotFoundError
 from tree_sitter_language_pack import get_language as pack_get_language
 from tree_sitter_language_pack import get_parser as pack_get_parser
+from tree_sitter_language_pack import has_language as pack_has_language
 
 from ..config import ServerConfig
 
@@ -30,6 +33,19 @@ _PARSE_ALIASES = {
     "css_modules": "css",
     "scss_modules": "scss",
 }
+
+
+def _pack_miss(exc: BaseException, grammar_id: str) -> bool:
+    """Return whether a pack error means the grammar is absent.
+
+    Classify with the grammar id, not the public name. ``has_language`` means
+    the name is known; a download failure for a known name is not absence.
+    """
+    if isinstance(exc, LookupError | PackLanguageNotFoundError):
+        return True
+    if isinstance(exc, PackDownloadError):
+        return not pack_has_language(grammar_id)
+    return False
 
 
 class LanguageRegistry:
@@ -199,18 +215,20 @@ class LanguageRegistry:
         return []
 
     def is_language_available(self, language_name: str) -> bool:
-        """Check if a language is available in tree-sitter-language-pack.
+        """Return whether a language loads.
+
+        Absence is False. A loader crash propagates; it is not reported as absence.
 
         Args:
             language_name: Language identifier
 
         Returns:
-            True if language is available
+            True if the language loads, False if it is not available
         """
         try:
             self.get_language(language_name)
             return True
-        except Exception:
+        except LanguageNotFoundError:
             return False
 
     def get_language_display_name(self, language_name: str) -> str:
@@ -247,6 +265,8 @@ class LanguageRegistry:
             # grammar_id is dynamic; the pack types want a literal.
             language_obj = pack_get_language(grammar_id)  # type: ignore[arg-type]
         except Exception as exc:
+            if not _pack_miss(exc, grammar_id):
+                raise
             raise LanguageNotFoundError(
                 f"Language {language_name} not available via tree-sitter-language-pack: {exc}"
             ) from exc
@@ -260,11 +280,7 @@ class LanguageRegistry:
         grammar_id = grammar_id or language_name
         if grammar_id not in self._require_grammars():
             return None
-        try:
-            language = installed_grammars.load_installed_language(grammar_id)
-        except Exception as exc:
-            logger.warning("Skipping standalone grammar %s: %s", grammar_id, exc)
-            return None
+        language = installed_grammars.load_installed_language(grammar_id)
         self.languages[language_name] = language
         self._origins[language_name] = "installed"
         self._grammar_ids[language_name] = grammar_id
@@ -274,7 +290,9 @@ class LanguageRegistry:
         """Get or load a language by name.
 
         The default order is the language pack, then an installed tree-sitter-*
-        package. prefer_installed_grammars reverses that order.
+        package. prefer_installed_grammars reverses that order. A missing
+        grammar is LanguageNotFoundError. A loader crash is not rewritten as
+        absence. An installed crash still tries the pack.
 
         Args:
             language_name: Language identifier
@@ -283,7 +301,7 @@ class LanguageRegistry:
             Tree-sitter Language object
 
         Raises:
-            LanguageNotFoundError: If language cannot be loaded
+            LanguageNotFoundError: If the language is not available
         """
         grammar_id = _PARSE_ALIASES.get(language_name, language_name)
         with self._lock:
@@ -291,18 +309,41 @@ class LanguageRegistry:
                 return self.languages[language_name]
 
             if self.prefer_installed_grammars:
-                installed = self._load_installed(language_name, grammar_id)
+                try:
+                    installed = self._load_installed(language_name, grammar_id)
+                except Exception as installed_error:
+                    return self._pack_after_installed_failure(language_name, grammar_id, installed_error)
                 if installed is not None:
                     return installed
                 return self._load_pack(language_name, grammar_id)
 
             try:
                 return self._load_pack(language_name, grammar_id)
-            except LanguageNotFoundError:
-                installed = self._load_installed(language_name, grammar_id)
+            except LanguageNotFoundError as pack_miss:
+                try:
+                    installed = self._load_installed(language_name, grammar_id)
+                except Exception as installed_error:
+                    raise installed_error from pack_miss
                 if installed is not None:
                     return installed
                 raise
+
+    def _pack_after_installed_failure(self, language_name: str, grammar_id: str, installed_error: Exception) -> Any:
+        """Use the pack after an installed grammar crashes.
+
+        A pack miss raises the installed error. Any other pack error propagates
+        unchanged, so a pack crash cannot look like a missing language.
+        """
+        try:
+            language = self._load_pack(language_name, grammar_id)
+        except LanguageNotFoundError as pack_miss:
+            raise installed_error from pack_miss
+        logger.warning(
+            "Standalone grammar %s failed; using the language pack instead: %s",
+            grammar_id,
+            installed_error,
+        )
+        return language
 
     def get_parser(self, language_name: str) -> Parser:
         """Get a parser for the specified language.

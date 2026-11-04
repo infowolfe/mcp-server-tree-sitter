@@ -305,97 +305,85 @@ def process_symbol_matches(
 
     # Helper function to process a single node into a symbol
     def process_node(node: Any, capture_name: str) -> None:
-        try:
-            safe_node = ensure_node(node)
+        safe_node = ensure_node(node)
 
-            # Skip methods inside classes if processing functions with class ranges
-            if class_ranges is not None and is_inside_class(safe_node.start_point[0]):
-                filtered_methods.append(safe_node.start_point[0])
+        # Skip methods inside classes if processing functions with class ranges
+        if class_ranges is not None and is_inside_class(safe_node.start_point[0]):
+            filtered_methods.append(safe_node.start_point[0])
+            return
+
+        # Special handling for imports
+        if symbol_type == "imports":
+            # For imports, accept more capture types (.module, .from, .item, .alias, etc.)
+            if not (capture_name.startswith("import.") or capture_name == "import"):
                 return
 
-            # Special handling for imports
-            if symbol_type == "imports":
-                # For imports, accept more capture types (.module, .from, .item, .alias, etc.)
-                if not (capture_name.startswith("import.") or capture_name == "import"):
-                    return
+            # For aliased imports, we want to include both the original name and the alias
+            if capture_name == "import.alias":
+                # This is an alias in an import statement like "from datetime import datetime as dt"
+                # Get the module and item information
+                module_name = None
+                item_name = None
 
-                # For aliased imports, we want to include both the original name and the alias
-                if capture_name == "import.alias":
-                    # This is an alias in an import statement like "from datetime import datetime as dt"
-                    # Get the module and item information
-                    module_name = None
-                    item_name = None
+                # Get the parent import_from_statement node
+                if safe_node.parent and safe_node.parent.parent:
+                    import_node = safe_node.parent.parent
+                    for child in import_node.children:
+                        if child.type == "dotted_name":
+                            # First dotted_name is usually the module
+                            if module_name is None:
+                                module_name = get_node_text(child, source_bytes, decode=True)
+                            # Look for the imported item
+                            elif item_name is None and safe_node.parent and safe_node.parent.children:
+                                for item_child in safe_node.parent.children:
+                                    if item_child.type == "dotted_name":
+                                        item_name = get_node_text(item_child, source_bytes, decode=True)
+                                        break
 
-                    # Get the parent import_from_statement node
-                    if safe_node.parent and safe_node.parent.parent:
-                        import_node = safe_node.parent.parent
-                        for child in import_node.children:
-                            if child.type == "dotted_name":
-                                # First dotted_name is usually the module
-                                if module_name is None:
-                                    module_name = get_node_text(child, source_bytes, decode=True)
-                                # Look for the imported item
-                                elif item_name is None and safe_node.parent and safe_node.parent.children:
-                                    for item_child in safe_node.parent.children:
-                                        if item_child.type == "dotted_name":
-                                            item_name = get_node_text(item_child, source_bytes, decode=True)
-                                            break
+                # Create a descriptive name for the aliased import
+                text = get_node_text(safe_node, source_bytes, decode=True)
+                alias_text = text
+                if module_name and item_name:
+                    # Handle both str and bytes cases
+                    if isinstance(module_name, bytes) or isinstance(item_name, bytes) or isinstance(alias_text, bytes):
+                        module_name_str = module_name.decode("utf-8") if isinstance(module_name, bytes) else module_name
+                        item_name_str = item_name.decode("utf-8") if isinstance(item_name, bytes) else item_name
+                        alias_text_str = alias_text.decode("utf-8") if isinstance(alias_text, bytes) else alias_text
+                        text = f"{module_name_str}.{item_name_str} as {alias_text_str}"
+                    else:
+                        text = f"{module_name}.{item_name} as {alias_text}"
+                elif module_name:
+                    # Handle both str and bytes cases
+                    if isinstance(module_name, bytes) or isinstance(alias_text, bytes):
+                        module_name_str = module_name.decode("utf-8") if isinstance(module_name, bytes) else module_name
+                        alias_text_str = alias_text.decode("utf-8") if isinstance(alias_text, bytes) else alias_text
+                        text = f"{module_name_str} as {alias_text_str}"
+                    else:
+                        text = f"{module_name} as {alias_text}"
+        # A symbol name is the .name capture. The symbol type itself
+        # (for example "functions") names the whole matched node.
+        elif not capture_name.endswith(".name"):
+            return
 
-                    # Create a descriptive name for the aliased import
-                    text = get_node_text(safe_node, source_bytes, decode=True)
-                    alias_text = text
-                    if module_name and item_name:
-                        # Handle both str and bytes cases
-                        if (
-                            isinstance(module_name, bytes)
-                            or isinstance(item_name, bytes)
-                            or isinstance(alias_text, bytes)
-                        ):
-                            module_name_str = (
-                                module_name.decode("utf-8") if isinstance(module_name, bytes) else module_name
-                            )
-                            item_name_str = item_name.decode("utf-8") if isinstance(item_name, bytes) else item_name
-                            alias_text_str = alias_text.decode("utf-8") if isinstance(alias_text, bytes) else alias_text
-                            text = f"{module_name_str}.{item_name_str} as {alias_text_str}"
-                        else:
-                            text = f"{module_name}.{item_name} as {alias_text}"
-                    elif module_name:
-                        # Handle both str and bytes cases
-                        if isinstance(module_name, bytes) or isinstance(alias_text, bytes):
-                            module_name_str = (
-                                module_name.decode("utf-8") if isinstance(module_name, bytes) else module_name
-                            )
-                            alias_text_str = alias_text.decode("utf-8") if isinstance(alias_text, bytes) else alias_text
-                            text = f"{module_name_str} as {alias_text_str}"
-                        else:
-                            text = f"{module_name} as {alias_text}"
-            # A symbol name is the .name capture. The symbol type itself
-            # (for example "functions") names the whole matched node.
-            elif not capture_name.endswith(".name"):
-                return
+        text = get_node_text(safe_node, source_bytes, decode=True)
 
-            text = get_node_text(safe_node, source_bytes, decode=True)
-
-            symbol = {
-                "name": text,
-                "type": symbol_type,
-                "location": {
-                    "start": {
-                        "row": safe_node.start_point[0],
-                        "column": safe_node.start_point[1],
-                    },
-                    "end": {
-                        "row": safe_node.end_point[0],
-                        "column": safe_node.end_point[1],
-                    },
+        symbol = {
+            "name": text,
+            "type": symbol_type,
+            "location": {
+                "start": {
+                    "row": safe_node.start_point[0],
+                    "column": safe_node.start_point[1],
                 },
-            }
+                "end": {
+                    "row": safe_node.end_point[0],
+                    "column": safe_node.end_point[1],
+                },
+            },
+        }
 
-            # Add to symbols list
-            symbols_dict[symbol_type].append(symbol)
-
-        except Exception:
-            logger.debug("Skipping a symbol node that could not be read", exc_info=True)
+        # Add to symbols list
+        symbols_dict[symbol_type].append(symbol)
 
     # Process nodes based on return format
     if isinstance(matches, dict):
@@ -656,55 +644,52 @@ def find_dependencies(
 
         # Helper function to process an import node
         def process_import_node(node: Any, capture_name: str) -> None:
-            try:
-                safe_node = ensure_node(node)
-                text = get_node_text(safe_node, source_bytes)
+            safe_node = ensure_node(node)
+            text = get_node_text(safe_node, source_bytes)
 
-                # Determine the import category
-                category = capture_name.split(".", 1)[1] if capture_name.startswith("import.") else "import"
+            # Determine the import category
+            category = capture_name.split(".", 1)[1] if capture_name.startswith("import.") else "import"
 
-                # Ensure we're adding a string to the list
-                text_str = text.decode("utf-8") if isinstance(text, bytes) else text
-                imports[category].append(text_str)
+            # Ensure we're adding a string to the list
+            text_str = text.decode("utf-8") if isinstance(text, bytes) else text
+            imports[category].append(text_str)
 
-                # Add to module_imports for tracking all imported modules
-                if category == "from":
-                    # Handle 'from X import Y' cases
-                    parts = text_str.split()
+            # Add to module_imports for tracking all imported modules
+            if category == "from":
+                # Handle 'from X import Y' cases
+                parts = text_str.split()
 
-                    if parts:
-                        module_part = parts[0].strip()
-                        module_imports.add(module_part)
-                elif category == "module":
-                    # Handle 'import X' cases
-                    text_str = text_str.strip()
-                    module_imports.add(text_str)
-                elif category == "alias":
-                    # Handle explicitly captured aliases from 'from X import Y as Z' cases
-                    # The module itself will be captured separately via the 'from' capture
-                    pass
-                elif category == "item" and text:
-                    # For individual imported items, make sure to add the module name if it exists
-                    if hasattr(safe_node, "parent") and safe_node.parent:
-                        parent_node = safe_node.parent  # The import_from_statement node
-                        # Find the module_name node
-                        for child in parent_node.children:
-                            if (
-                                hasattr(child, "type")
-                                and child.type == "dotted_name"
-                                and child != safe_node
-                                and hasattr(child, "text")
-                            ):
-                                module_name_text = get_node_text(child, source_bytes)
-                                module_name_str = (
-                                    module_name_text.decode("utf-8")
-                                    if isinstance(module_name_text, bytes)
-                                    else module_name_text
-                                )
-                                module_imports.add(module_name_str)
-                                break
-            except Exception:
-                logger.debug("Skipping an import node that could not be read", exc_info=True)
+                if parts:
+                    module_part = parts[0].strip()
+                    module_imports.add(module_part)
+            elif category == "module":
+                # Handle 'import X' cases
+                text_str = text_str.strip()
+                module_imports.add(text_str)
+            elif category == "alias":
+                # Handle explicitly captured aliases from 'from X import Y as Z' cases
+                # The module itself will be captured separately via the 'from' capture
+                pass
+            elif category == "item" and text:
+                # For individual imported items, make sure to add the module name if it exists
+                if hasattr(safe_node, "parent") and safe_node.parent:
+                    parent_node = safe_node.parent  # The import_from_statement node
+                    # Find the module_name node
+                    for child in parent_node.children:
+                        if (
+                            hasattr(child, "type")
+                            and child.type == "dotted_name"
+                            and child != safe_node
+                            and hasattr(child, "text")
+                        ):
+                            module_name_text = get_node_text(child, source_bytes)
+                            module_name_str = (
+                                module_name_text.decode("utf-8")
+                                if isinstance(module_name_text, bytes)
+                                else module_name_text
+                            )
+                            module_imports.add(module_name_str)
+                            break
 
         # Handle different return formats from query.captures()
         if isinstance(matches, dict):

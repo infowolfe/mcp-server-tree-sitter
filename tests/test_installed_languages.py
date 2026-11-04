@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from tree_sitter_language_pack import DownloadError
 
 from mcp_server_tree_sitter import di
 from mcp_server_tree_sitter.config import ConfigurationManager, ServerConfig, update_config_from_new
@@ -117,9 +118,11 @@ def test_import_failure_cached_and_pack_miss_raises(monkeypatch):
             installed.load_installed_language("python", language_ctor=ctor)
     monkeypatch.setattr(registry, "pack_get_language", Mock(side_effect=LookupError("pack miss")))
     languages = registry.LanguageRegistry()
-    with pytest.raises(LanguageNotFoundError):
+    with pytest.raises(ImportError) as loaded:
         languages.get_language("python")
-    assert not languages.is_language_available("python")
+    assert isinstance(loaded.value.__cause__, LanguageNotFoundError)
+    with pytest.raises(ImportError):
+        languages.is_language_available("python")
     importer.assert_called_once_with("tree_sitter_python")
     ctor.assert_not_called()
 
@@ -180,6 +183,48 @@ def test_pack_parser_failure_builds_parser(monkeypatch):
     monkeypatch.setattr(registry, "create_parser", create)
     assert registry.LanguageRegistry().get_parser("python") is parser
     create.assert_called_once_with(language)
+
+
+def test_pack_load_error_is_not_absence(monkeypatch):
+    monkeypatch.setattr(registry, "pack_get_language", Mock(side_effect=RuntimeError("grammar crash")))
+    languages = registry.LanguageRegistry()
+    with pytest.raises(RuntimeError):
+        languages.get_language("python")
+    with pytest.raises(RuntimeError):
+        languages.is_language_available("python")
+
+
+def test_unknown_download_error_is_absence(monkeypatch):
+    monkeypatch.setattr(registry, "pack_get_language", Mock(side_effect=DownloadError("not in the download manifest")))
+    known = Mock(return_value=False)
+    monkeypatch.setattr(registry, "pack_has_language", known)
+    languages = registry.LanguageRegistry()
+    with pytest.raises(LanguageNotFoundError):
+        languages.get_language("not_a_language_zzz")
+    assert languages.is_language_available("not_a_language_zzz") is False
+    known.assert_called_with("not_a_language_zzz")
+
+
+def test_known_language_download_error_propagates(monkeypatch):
+    monkeypatch.setattr(registry, "pack_get_language", Mock(side_effect=DownloadError("download failed")))
+    known = Mock(return_value=True)
+    monkeypatch.setattr(registry, "pack_has_language", known)
+    languages = registry.LanguageRegistry()
+    with pytest.raises(DownloadError):
+        languages.is_language_available("css_modules")
+    known.assert_called_with("css")
+
+
+def test_installed_crash_falls_back_to_pack(monkeypatch):
+    discover(monkeypatch, "tree-sitter-python")
+    language = object()
+    monkeypatch.setattr(installed, "load_installed_language", Mock(side_effect=RuntimeError("installed crash")))
+    pack = Mock(return_value=language)
+    monkeypatch.setattr(registry, "pack_get_language", pack)
+    languages = registry.LanguageRegistry(prefer_installed_grammars=True)
+    assert languages.is_language_available("python") is True
+    assert languages.get_language("python") is language
+    pack.assert_called_with("python")
 
 
 def test_pack_miss_loads_new_id_by_name(monkeypatch):
