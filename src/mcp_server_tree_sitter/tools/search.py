@@ -204,87 +204,39 @@ def query_code(
             # Execute query
             lang = language_registry.get_language(language)
 
-            from ..utils.tree_sitter_helpers import create_query, get_node_text, query_captures
+            from ..utils.tree_sitter_helpers import create_query, get_node_text, iter_captures, query_captures
 
             query = create_query(lang, query_string)
 
             captures = query_captures(query, tree.root_node)
 
-            # Handle different return formats from query.captures()
-            if isinstance(captures, dict):
-                # Dictionary format: {capture_name: [node1, node2, ...], ...}
-                for capture_name, nodes in captures.items():
-                    if capture_filter and capture_name != capture_filter:
-                        continue
+            for node, capture_name in iter_captures(captures):
+                if capture_filter and capture_name != capture_filter:
+                    continue
+                if max_results is not None and len(results) >= max_results:
+                    break
 
-                    for node in nodes:
-                        # Skip if we've reached max results
-                        if max_results is not None and len(results) >= max_results:
-                            break
+                text = get_node_text(node, source_bytes, decode=True)
 
-                        text = get_node_text(node, source_bytes, decode=True)
+                if compact:
+                    result: dict[str, Any] = {"capture": capture_name, "text": text}
+                else:
+                    result = {
+                        "file": file_path,
+                        "capture": capture_name,
+                        "start": {
+                            "row": node.start_point[0],
+                            "column": node.start_point[1],
+                        },
+                        "end": {
+                            "row": node.end_point[0],
+                            "column": node.end_point[1],
+                        },
+                    }
+                    if include_snippets:
+                        result["text"] = text
 
-                        if compact:
-                            result: dict[str, Any] = {"capture": capture_name, "text": text}
-                        else:
-                            result = {
-                                "file": file_path,
-                                "capture": capture_name,
-                                "start": {
-                                    "row": node.start_point[0],
-                                    "column": node.start_point[1],
-                                },
-                                "end": {
-                                    "row": node.end_point[0],
-                                    "column": node.end_point[1],
-                                },
-                            }
-                            if include_snippets:
-                                result["text"] = text
-
-                        results.append(result)
-            else:
-                # List format: [(node1, capture_name1), (node2, capture_name2), ...]
-                for match in captures:
-                    # Handle different return types from query.captures()
-                    if isinstance(match, tuple) and len(match) == 2:
-                        # Direct tuple unpacking
-                        node, capture_name = match
-                    elif hasattr(match, "node") and hasattr(match, "capture_name"):
-                        # Object with node and capture_name attributes
-                        node, capture_name = match.node, match.capture_name
-                    elif isinstance(match, dict) and "node" in match and "capture" in match:
-                        # Dictionary with node and capture keys
-                        node, capture_name = match["node"], match["capture"]
-                    else:
-                        # Skip if format is unknown
-                        continue
-
-                    if capture_filter and capture_name != capture_filter:
-                        continue
-
-                    # Skip if we've reached max results
-                    if max_results is not None and len(results) >= max_results:
-                        break
-
-                    text = get_node_text(node, source_bytes, decode=True)
-
-                    if compact:
-                        result = {"capture": capture_name, "text": text}
-                    else:
-                        result = {
-                            "file": file_path,
-                            "capture": capture_name,
-                            "start": {
-                                "row": node.start_point[0],
-                                "column": node.start_point[1],
-                            },
-                            "end": {"row": node.end_point[0], "column": node.end_point[1]},
-                        }
-                        if include_snippets:
-                            result["text"] = text
-
-                    results.append(result)
+                results.append(result)
         except OSError as e:
             raise QueryError(f"Error querying {file_path}: {e}") from e
     else:
@@ -357,14 +309,14 @@ def _files_for_language(root: Any, language_registry: Any, language: str) -> lis
     return files
 
 
-def _extract_ast_fingerprint(node: Any, source_bytes: bytes) -> set:
+def _extract_ast_fingerprint(node: Any, source_bytes: bytes) -> set[str | tuple[str, str]]:
     """Extract a structural fingerprint from an AST node.
 
     The fingerprint is a set of (node_type, text) pairs for leaf nodes
     and node_type strings for interior nodes. This captures both the
     structure and the identifiers used in the code.
     """
-    fingerprint: set = set()
+    fingerprint: set[str | tuple[str, str]] = set()
     stack = [node]
     while stack:
         n = stack.pop()

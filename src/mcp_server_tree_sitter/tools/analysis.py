@@ -17,6 +17,7 @@ from ..utils.tree_sitter_helpers import (
     ensure_language,
     ensure_node,
     get_node_text,
+    iter_captures,
     parse_source,
     parse_with_cached_tree,
     query_captures,
@@ -94,22 +95,7 @@ def _dependency_identity(language: str, language_registry: Any, query_string: st
 
 def _nodes_named(matches: Any, capture_name: str) -> list[Any]:
     """Return nodes for one capture. A dict of captures is not a list of matches."""
-    if isinstance(matches, dict):
-        return list(matches.get(capture_name, []))
-
-    nodes: list[Any] = []
-    for match in matches:
-        node = None
-        name = ""
-        if isinstance(match, tuple) and len(match) == 2:
-            node, name = match
-        elif hasattr(match, "node") and hasattr(match, "capture_name"):
-            node, name = match.node, match.capture_name
-        elif isinstance(match, dict) and "node" in match and "capture" in match:
-            node, name = match["node"], match["capture"]
-        if name == capture_name and node is not None:
-            nodes.append(node)
-    return nodes
+    return [node for node, name in iter_captures(matches) if name == capture_name and node is not None]
 
 
 def _complexity_identity(language: str, language_registry: Any) -> str:
@@ -385,30 +371,8 @@ def process_symbol_matches(
         # Add to symbols list
         symbols_dict[symbol_type].append(symbol)
 
-    # Process nodes based on return format
-    if isinstance(matches, dict):
-        # Dictionary format: {capture_name: [node1, node2, ...], ...}
-        for capture_name, nodes in matches.items():
-            for node in nodes:
-                process_node(node, capture_name)
-    else:
-        # List format: [(node1, capture_name1), (node2, capture_name2), ...]
-        for match in matches:
-            # Handle different return types from query.captures()
-            if isinstance(match, tuple) and len(match) == 2:
-                # Direct tuple unpacking
-                node, capture_name = match
-            elif hasattr(match, "node") and hasattr(match, "capture_name"):
-                # Object with node and capture_name attributes
-                node, capture_name = match.node, match.capture_name
-            elif isinstance(match, dict) and "node" in match and "capture" in match:
-                # Dictionary with node and capture keys
-                node, capture_name = match["node"], match["capture"]
-            else:
-                # Skip if format is unknown
-                continue
-
-            process_node(node, capture_name)
+    for node, capture_name in iter_captures(matches):
+        process_node(node, capture_name)
 
 
 async def analyze_project_structure(
@@ -495,8 +459,8 @@ async def analyze_project_structure(
                 )
 
     # Analyze directory structure
-    dir_counts: Counter = Counter()
-    file_counts: Counter = Counter()
+    dir_counts: Counter[str] = Counter()
+    file_counts: Counter[str] = Counter()
 
     for current_dir, dirs, files in os.walk(root):
         relative = Path(current_dir).relative_to(root)
@@ -691,30 +655,8 @@ def find_dependencies(
                             module_imports.add(module_name_str)
                             break
 
-        # Handle different return formats from query.captures()
-        if isinstance(matches, dict):
-            # Dictionary format: {capture_name: [node1, node2, ...], ...}
-            for capture_name, nodes in matches.items():
-                for node in nodes:
-                    process_import_node(node, capture_name)
-        else:
-            # List format: [(node1, capture_name1), (node2, capture_name2), ...]
-            for match in matches:
-                # Handle different return types from query.captures()
-                if isinstance(match, tuple) and len(match) == 2:
-                    # Direct tuple unpacking
-                    node, capture_name = match
-                elif hasattr(match, "node") and hasattr(match, "capture_name"):
-                    # Object with node and capture_name attributes
-                    node, capture_name = match.node, match.capture_name
-                elif isinstance(match, dict) and "node" in match and "capture" in match:
-                    # Dictionary with node and capture keys
-                    node, capture_name = match["node"], match["capture"]
-                else:
-                    # Skip if format is unknown
-                    continue
-
-                process_import_node(node, capture_name)
+        for node, capture_name in iter_captures(matches):
+            process_import_node(node, capture_name)
 
         # Add all detected modules to the result
         if module_imports:

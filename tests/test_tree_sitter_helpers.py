@@ -449,3 +449,18 @@ def test_cursor_walk_reports_field_names() -> None:
     cursor_walk_tree(tree.root_node, visit)
     assert ("identifier", "name") in seen
     assert ("parameters", "parameters") in seen
+
+
+def test_iter_captures_accepts_each_query_shape() -> None:
+    """Dict, tuple, object, and record shapes normalize without reading tuple attributes."""
+    from mcp_server_tree_sitter.utils.tree_sitter_helpers import iter_captures
+
+    class Capture:
+        def __init__(self, node: str, capture_name: str) -> None:
+            self.node = node
+            self.capture_name = capture_name
+
+    assert iter_captures({"name": ["fn"], "type": []}) == [("fn", "name")]
+    assert iter_captures([("fn", "name"), ("skip",)]) == [("fn", "name")]
+    assert iter_captures([Capture("fn", "name")]) == [("fn", "name")]
+    assert iter_captures([{"node": "fn", "capture": "name"}, {"node": "no-name"}]) == [("fn", "name")]

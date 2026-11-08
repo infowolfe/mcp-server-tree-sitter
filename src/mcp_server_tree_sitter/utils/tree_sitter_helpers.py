@@ -57,6 +57,41 @@ def query_captures(query: Any, node: Any) -> Any:
     return query.captures(node)
 
 
+def _split_capture(match: Any) -> tuple[Any, Any] | None:
+    """Return one capture as ``(node, name)``, or None if the shape is unknown.
+
+    A failed tuple check does not prove the value is not a tuple: it may have
+    the wrong length. Attribute access happens only after tuples are excluded.
+    """
+    if isinstance(match, tuple):
+        if len(match) != 2:
+            return None
+        return match[0], match[1]
+    if isinstance(match, dict):
+        if "node" not in match or "capture" not in match:
+            return None
+        return match["node"], match["capture"]
+    if not hasattr(match, "node") or not hasattr(match, "capture_name"):
+        return None
+    return match.node, match.capture_name
+
+
+def iter_captures(matches: Any) -> list[tuple[Any, Any]]:
+    """Normalize every ``query.captures()`` shape to ``(node, name)`` pairs.
+
+    Returns:
+        Capture pairs. Unknown list items are skipped.
+    """
+    if isinstance(matches, dict):
+        return [(node, name) for name, nodes in matches.items() for node in nodes]
+    pairs: list[tuple[Any, Any]] = []
+    for match in matches:
+        pair = _split_capture(match)
+        if pair is not None:
+            pairs.append(pair)
+    return pairs
+
+
 def create_parser(language_obj: Any) -> Parser:
     """Create a parser configured for a specific language.
 
