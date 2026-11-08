@@ -228,6 +228,7 @@ class ContentCache:
         return self._version_dir() / key[:2] / key
 
     def _content_hash(self, file_path: Path) -> str:
+        """Hash the file. ``OSError`` propagates to ``get``, which counts a miss."""
         real = os.path.realpath(file_path)
         st = os.stat(real)
         with self._lock:
@@ -292,11 +293,8 @@ class ContentCache:
     def _touch(self, entry: Path) -> None:
         try:
             modified = entry.stat().st_mtime
-        except OSError:
-            return
-        if time.time() - modified < TOUCH_INTERVAL_SECONDS:
-            return
-        try:
+            if time.time() - modified < TOUCH_INTERVAL_SECONDS:
+                return
             os.utime(entry, None)
         except OSError:
             return
@@ -306,12 +304,7 @@ class ContentCache:
         try:
             if lock_path.exists() and now - lock_path.stat().st_mtime > STALE_LOCK_SECONDS:
                 lock_path.unlink()
-        except OSError:
-            return
-        try:
             fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        except FileExistsError:
-            return
         except OSError:
             return
         removed = 0

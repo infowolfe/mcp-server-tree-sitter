@@ -4,7 +4,7 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 from typing_extensions import Self
 
@@ -87,7 +87,7 @@ class Project:
                     scanned.add(rel_path)
 
             self.languages = languages
-            self.last_scan_time = int(time.time())
+            self.last_scan_time = time.time_ns() // 1_000_000_000
             return languages
 
     def get_file_path(self, relative_path: str) -> Path:
@@ -116,7 +116,7 @@ class ProjectRegistry:
     """Manages projects for code analysis."""
 
     # Class variables for singleton pattern
-    _instance: Optional["ProjectRegistry"] = None
+    _instance: "ProjectRegistry | None" = None
     _global_lock = threading.RLock()
 
     def __new__(cls) -> Self:

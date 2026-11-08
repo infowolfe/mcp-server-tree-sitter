@@ -1,32 +1,22 @@
 """Query templates for common code patterns by language."""
 
-import importlib
-import logging
-from pathlib import Path
 from typing import Any
 
 from . import installed as installed_grammars
 from .templates import QUERY_TEMPLATES
 
-logger = logging.getLogger(__name__)
 _merged: set[str] = set()
 
 
 def _merge_extras(language: str) -> None:
-    """Add a lazy template module and .scm queries without dropping built-ins."""
+    """Add installed .scm queries without dropping built-in templates.
+
+    Built-in templates are imported by name in ``language.templates``.
+    A language argument is not a module path and is never imported.
+    """
     if language in _merged:
         return
     _merged.add(language)
-    if language not in QUERY_TEMPLATES:
-        module_path = Path(__file__).parent / "templates" / f"{language}.py"
-        if module_path.is_file():
-            try:
-                module = importlib.import_module(f".templates.{language}", package=__package__)
-                templates = getattr(module, "TEMPLATES", None)
-                if isinstance(templates, dict):
-                    QUERY_TEMPLATES[language] = dict(templates)
-            except Exception as exc:
-                logger.warning("Failed to load template module %s: %s", language, exc)
     current = dict(QUERY_TEMPLATES.get(language, {}))
     for name, source in installed_grammars.scm_templates_for(language).items():
         current.setdefault(name, source)

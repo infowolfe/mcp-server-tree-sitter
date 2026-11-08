@@ -334,9 +334,9 @@ def _extract_ast_fingerprint(node: Any, source_bytes: bytes) -> set[str | tuple[
     return fingerprint
 
 
-def _iter_top_level_blocks(tree: Any) -> list:
+def _iter_top_level_blocks(tree: Any) -> list[Any]:
     """Yield top-level definitions (functions, classes) and their children."""
-    blocks = []
+    blocks: list[Any] = []
     root = tree.root_node
     for i in range(root.child_count):
         child = root.child(i)

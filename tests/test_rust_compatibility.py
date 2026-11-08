@@ -167,8 +167,8 @@ def test_rust_ast_parsing(rust_project) -> None:
     assert "children" in tree, "Tree should have children"
 
     # Look for key Rust constructs in the AST
-    structs_found = []
-    functions_found = []
+    structs_found: list[str] = []
+    functions_found: list[str] = []
     impl_blocks_found = []
 
     def find_nodes(node, node_types) -> None:
@@ -381,8 +381,8 @@ fn main() {
     )
 
     # Look for trait definitions and macro rules
-    traits_found = []
-    macros_found = []
+    traits_found: list[str] = []
+    macros_found: list[str] = []
 
     def find_specific_nodes(node) -> None:
         if isinstance(node, dict) and "type" in node:

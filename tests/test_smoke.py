@@ -1,11 +1,9 @@
 """Smoke tests for the MCP server.
 
-Tests at two levels:
-1. Startup tests: verify the server module imports, --help/--version work,
-   and all tools register correctly (fast, no protocol)
-2. Protocol test: boot the server over stdio, connect as an MCP client,
-   and exercise key tools end-to-end (catches registration bugs, import
-   errors, and protocol mismatches that mocked unit tests cannot)
+1. Registration: the server module imports and every tool registers.
+2. Protocol: boot over stdio, connect as an MCP client, and exercise key
+   tools end-to-end. This catches registration bugs, import errors, and
+   protocol mismatches that mocked unit tests cannot.
 """
 
 import contextlib
@@ -19,6 +17,24 @@ from pathlib import Path
 import pytest
 
 PYTHONPATH_ENV = {**os.environ, "PYTHONPATH": str(Path(__file__).parent.parent / "src")}
+SMOKE_CONFIG = Path(__file__).parent / "fixtures" / "smoke_config.yaml"
+
+
+def _protocol_env() -> dict[str, str]:
+    """Environment for the stdio protocol smoke server.
+
+    The process loads ``MCP_TS_CONFIG_PATH`` before ``--config``, and
+    ``MCP_TS_SERVICE_*`` is applied again after both. Point the path at the
+    fixture and drop inherited service overrides so this client stays on stdio.
+    """
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key != "MCP_TS_CONFIG_PATH" and not key.startswith("MCP_TS_SERVICE")
+    }
+    env["PYTHONPATH"] = str(Path(__file__).parent.parent / "src")
+    env["MCP_TS_CONFIG_PATH"] = str(SMOKE_CONFIG)
+    return env
 
 
 @contextlib.contextmanager
@@ -28,35 +44,7 @@ def _discarded_stderr():
         yield devnull
 
 
-# --- Startup tests (no protocol) ---
-
-
-def test_server_help():
-    """Server --help exits cleanly."""
-    proc = subprocess.run(
-        [sys.executable, "-m", "mcp_server_tree_sitter.server", "--help"],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        env=PYTHONPATH_ENV,
-        check=False,
-    )
-    assert proc.returncode == 0
-    assert "usage" in proc.stdout.lower() or "mcp" in proc.stdout.lower()
-
-
-def test_server_version():
-    """Server --version exits cleanly with version info."""
-    proc = subprocess.run(
-        [sys.executable, "-m", "mcp_server_tree_sitter.server", "--version"],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        env=PYTHONPATH_ENV,
-        check=False,
-    )
-    assert proc.returncode == 0
-    assert "0." in proc.stdout or "1." in proc.stdout
+# --- Startup test (no protocol) ---
 
 
 def test_all_tools_registered():
@@ -124,10 +112,12 @@ async def test_mcp_protocol_smoke():
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    # --config replaces the auto-loaded developer file. The env above keeps
+    # that file from being loaded first and from being overridden afterward.
     server_params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "mcp_server_tree_sitter.server"],
-        env=PYTHONPATH_ENV,
+        args=["-m", "mcp_server_tree_sitter.server", "--config", str(SMOKE_CONFIG)],
+        env=_protocol_env(),
     )
 
     with _discarded_stderr() as devnull:

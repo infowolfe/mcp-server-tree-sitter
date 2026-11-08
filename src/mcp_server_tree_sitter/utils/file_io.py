@@ -16,8 +16,8 @@ def read_text_file(path: str | Path) -> list[str]:
     Returns:
         List of lines from the file
     """
-    with open(str(path), encoding="utf-8", errors="replace") as f:
-        return f.readlines()
+    with open(str(path), encoding="utf-8", errors="replace") as handle:
+        return handle.readlines()
 
 
 def read_binary_file(path: str | Path) -> bytes:
@@ -29,8 +29,8 @@ def read_binary_file(path: str | Path) -> bytes:
     Returns:
         File contents as bytes
     """
-    with open(str(path), "rb") as f:
-        return f.read()
+    with open(str(path), "rb") as handle:
+        return handle.read()
 
 
 def get_file_content_and_lines(path: str | Path) -> tuple[bytes, list[str]]:
@@ -140,12 +140,12 @@ def read_file_lines(path: str | Path, start_line: int = 0, max_lines: int | None
     Returns:
         List of requested lines
     """
-    with open(str(path), encoding="utf-8", errors="replace") as f:
+    with open(str(path), encoding="utf-8", errors="replace") as handle:
         # Skip lines before start_line
         for _ in range(start_line):
-            next(f, None)
+            next(handle, None)
 
         # Read up to max_lines
         if max_lines is not None:
-            return [f.readline() for _ in range(max_lines)]
-        return f.readlines()
+            return [handle.readline() for _ in range(max_lines)]
+        return handle.readlines()

@@ -644,7 +644,8 @@ def get_node_with_text(node: Node, source_bytes: bytes, text: bytes) -> Node | N
         Node containing the text or None if not found
     """
     # Ensure we get bytes back from get_node_text
-    if text in get_node_text(node, source_bytes, decode=False):
+    node_text = get_node_text(node, source_bytes, decode=False)
+    if isinstance(node_text, bytes) and text in node_text:
         # Check if any child contains the text
         for child in node.children:
             result = get_node_with_text(child, source_bytes, text)

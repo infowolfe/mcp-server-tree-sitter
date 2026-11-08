@@ -19,3 +19,22 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+
+  # Same gate as CI. Always the whole tree: a partial run is a false green.
+  # system + uv so this uses the project env, not a fresh hook venv.
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen mypy src/mcp_server_tree_sitter
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+      - id: pytest
+        name: pytest
+        entry: uv run --frozen pytest tests -q --tb=short
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true

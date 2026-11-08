@@ -26,7 +26,7 @@ def _result_files(root: Path) -> list[Path]:
     version = root / "v1"
     if not version.is_dir():
         return []
-    found = []
+    found: list[Path] = []
     for shard in version.iterdir():
         if not shard.is_dir() or len(shard.name) != 2:
             continue

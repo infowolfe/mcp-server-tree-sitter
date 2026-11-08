@@ -1,5 +1,34 @@
 # MCP Tree-sitter Server: TODO Board
 
+## Peer-checked antipatterns (`fix/antipatterns`)
+
+Confirmed by ts-codex, ts-claude, ts-grok, and ts-agy against current source and open issues. Left off on purpose: the blanket dead-code deletion list (public helpers, and #8/#12 want some of those symbols fixed rather than deleted), `list_installable_languages` (tests call the empty stub), and `ServerConfig` extra-ignore (Pydantic default, and the YAML tests depend on it).
+
+### Not filed
+
+- [x] `LanguageRegistry.is_language_available` catches `Exception` and returns `False`. Fixed: absence is `LanguageNotFoundError`; pack and installed crashes propagate, and an installed crash still falls back to the pack.
+- [x] `process_node` and `process_import_node` catch `Exception`, log at debug, and skip the node. Fixed: a bad capture becomes the existing outer `ValueError` before the disk cache stores a short list.
+- [ ] `find_similar_code` uses `except (SecurityError, Exception)`, and `SecurityError` already subclasses `Exception` (`tools/search.py:497-499`). Skip `SecurityError` only. Do not redo the old product task below; that one is about empty results, not this catch.
+- [ ] `pack_version` stores `"unknown"` for the rest of the process on any error (`cache/content_cache.py:53-54`). Do not cache the failure.
+- [ ] `count_lines` returns `0` on `OSError` (`tools/file_operations.py:223-224`). Raise, or return a distinct error. Zero is a real line count.
+- [ ] Text reads use `errors="replace"` at `utils/tree_sitter_helpers.py:239`, `utils/file_io.py:19`, `:126`, `:143`, `tools/analysis.py:789`, `tools/search.py:70`, `:373`, `:486`, `tools/file_operations.py:115`, `:145`, `tools/ast_operations.py:704`, and `models/ast.py:74`. Parser input is still raw bytes. Replacement text should not look like a clean read.
+- [ ] `Project.scan_files` uses `{.git, node_modules, __pycache__}` only when `get_config()` raises (`models/project.py:60-61`). The walk still drops dot-directories (`:65`), so `.venv` and `.tox` stay out. `venv` and non-dot extras do not. Use the configured default list, or re-raise. Partial [#3](https://github.com/infowolfe/mcp-server-tree-sitter/issues/3): that issue assumes this walk already honors `excluded_dirs`.
+- [ ] `parse_file` treats any `cache_enabled()` failure as cache disabled (`tools/ast_operations.py:108-110`). Partial [#7](https://github.com/infowolfe/mcp-server-tree-sitter/issues/7): unifying the parse pipelines does not name this fallback.
+
+### Already tracked, still true
+
+- [ ] [#7](https://github.com/infowolfe/mcp-server-tree-sitter/issues/7) item 1: `DependencyContainer()` is built at import (`di.py:62`), and `ProjectRegistry.__new__` is a process-wide singleton (`models/project.py:122`). [#13](https://github.com/infowolfe/mcp-server-tree-sitter/issues/13) is the caches calling `get_container()`, not this construction.
+- [ ] [#7](https://github.com/infowolfe/mcp-server-tree-sitter/issues/7) item 2: `register_project` / `list_projects` are copied in `api.py:41` and `tools/project.py:9`, and again in `context.py` and `tools/registration.py`. Tests go through `api` except `tests/test_project_persistence.py:158`, which only reloads `tools.project`.
+- [x] [#7](https://github.com/infowolfe/mcp-server-tree-sitter/issues/7) item 3: dict / tuple / `.node` capture unpack is copied in `tools/analysis.py` and `tools/search.py`. Production callers use `iter_captures`. `query_captures` still returns the raw format, and the test copies still unpack it themselves.
+- [ ] [#7](https://github.com/infowolfe/mcp-server-tree-sitter/issues/7) item 4: the `path.endswith("test.py")` branch in `get_file_content` (`tools/file_operations.py:114`) does the same slice as the normal path. Delete it and keep the test green.
+- [ ] [#7](https://github.com/infowolfe/mcp-server-tree-sitter/issues/7) item 2 also covers unused `get_file_content_and_lines` (`utils/file_io.py:36`). Its only callee, `read_text_file`, goes with it.
+- [ ] [#13](https://github.com/infowolfe/mcp-server-tree-sitter/issues/13) item 2: `load_from_file` logs the whole YAML and the parsed mapping at INFO (`config.py:298`, `:307`). Move that to DEBUG. `ServerConfig.from_file` already logs at DEBUG.
+- [ ] [#12](https://github.com/infowolfe/mcp-server-tree-sitter/issues/12): do not redo the multi-file `query_code` option drop or the swallowed bad query. This branch already forwards `capture_filter` and `compact` (`tools/search.py:314-315`) and compiles once before the loop (`:301`, commit `5457fde`). What remains here is the per-file `(SecurityError, QueryError)` handler returning `[]` (`:317-319`). Update the issue when this branch merges so that stale part can close.
+
+The older product board is below. It is not this review.
+
+---
+
 This Kanban board tracks tasks specifically focused on improving partially working commands and implementing missing features.
 
 ## In Progress

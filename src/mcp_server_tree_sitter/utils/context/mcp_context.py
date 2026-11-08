@@ -77,7 +77,7 @@ class MCPContext:
                 logger.warning(f"Failed to report progress: {e}")
         # Log progress if no MCP context
         elif total > 0:
-            percentage = int((current / total) * 100)
+            percentage = (current * 100) // total
             logger.debug(f"Progress: {percentage}% ({current}/{total})")
 
     async def info(self, message: str) -> None:

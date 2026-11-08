@@ -2,7 +2,7 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import Any
 
 from ..exceptions import FileAccessError, ProjectError
 from ..utils.security import validate_file_access
@@ -51,26 +51,6 @@ def list_project_files(
         files.append(str(rel_path))
 
     return sorted(files)
-
-
-@overload
-def get_file_content(
-    project: Any,
-    path: str,
-    as_bytes: Literal[True],
-    max_lines: int | None = None,
-    start_line: int = 0,
-) -> bytes: ...
-
-
-@overload
-def get_file_content(
-    project: Any,
-    path: str,
-    as_bytes: Literal[False] = False,
-    max_lines: int | None = None,
-    start_line: int = 0,
-) -> str: ...
 
 
 def get_file_content(
@@ -163,6 +143,32 @@ def get_file_content(
         raise FileAccessError(f"Permission denied: {path}") from e
     except Exception as e:
         raise FileAccessError(f"Error reading file: {e}") from e
+
+
+def get_file_text(
+    project: Any,
+    path: str,
+    max_lines: int | None = None,
+    start_line: int = 0,
+) -> str:
+    """Read a project file as text.
+
+    Args:
+        project: Project object
+        path: Path to the file, relative to project root
+        max_lines: Maximum number of lines to return
+        start_line: First line to include (0-based)
+
+    Returns:
+        File content
+
+    Raises:
+        FileAccessError: If file access fails or the reader returns bytes
+    """
+    content = get_file_content(project, path, max_lines=max_lines, start_line=start_line)
+    if isinstance(content, bytes):
+        raise FileAccessError(f"Expected text for {path}")
+    return content
 
 
 def get_file_info(project: Any, path: str) -> dict[str, Any]:

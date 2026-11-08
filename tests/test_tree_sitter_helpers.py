@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from mcp_server_tree_sitter.language.registry import LanguageRegistry
 from mcp_server_tree_sitter.utils.tree_sitter_helpers import (
     create_edit,
     cursor_walk_tree,
@@ -74,8 +75,6 @@ console.log(person.greet());
 @pytest.fixture
 def parsed_files(test_files) -> dict[str, dict[str, Any]]:
     """Create parsed source trees for different languages."""
-    from mcp_server_tree_sitter.language.registry import LanguageRegistry
-
     registry = LanguageRegistry()
     result = {}
 

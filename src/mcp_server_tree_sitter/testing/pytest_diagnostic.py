@@ -150,32 +150,34 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
 def pytest_sessionfinish(session: Any) -> None:
     """Generate JSON reports at the end of the test session."""
     output_dir = Path("diagnostic_results")
-    output_dir.mkdir(exist_ok=True)
-
     timestamp = time.strftime("%Y%m%d_%H%M%S")
     output_file = output_dir / f"diagnostic_results_{timestamp}.json"
 
     # Convert diagnostics to JSON-serializable dict
     diagnostics_dict = {k: v.to_dict() for k, v in _DIAGNOSTICS.items()}
 
-    # Write the results to a file
-    with open(output_file, "w") as f:
-        json.dump(
-            {
-                "timestamp": timestamp,
-                "diagnostics": diagnostics_dict,
-                "summary": {
-                    "total": len(diagnostics_dict),
-                    "errors": sum(1 for d in diagnostics_dict.values() if d["status"] == "error"),
-                    "completed": sum(1 for d in diagnostics_dict.values() if d["status"] == "completed"),
+    # A failed report must not fail the session after the tests themselves passed.
+    try:
+        output_dir.mkdir(exist_ok=True)
+        with open(output_file, "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "timestamp": timestamp,
+                    "diagnostics": diagnostics_dict,
+                    "summary": {
+                        "total": len(diagnostics_dict),
+                        "errors": sum(1 for d in diagnostics_dict.values() if d["status"] == "error"),
+                        "completed": sum(1 for d in diagnostics_dict.values() if d["status"] == "completed"),
+                    },
                 },
-            },
-            f,
-            indent=2,
-            cls=DiagnosticJSONEncoder,
-        )
-
-    message = f"Diagnostic results saved to {output_file}"
+                handle,
+                indent=2,
+                cls=DiagnosticJSONEncoder,
+            )
+    except OSError as exc:
+        message = f"Could not save diagnostic results to {output_file}: {exc}"
+    else:
+        message = f"Diagnostic results saved to {output_file}"
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     if reporter is not None:
         reporter.write_line(message)

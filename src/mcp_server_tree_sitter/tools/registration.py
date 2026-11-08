@@ -202,9 +202,14 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
         Returns:
             File content
         """
-        from ..tools.file_operations import get_file_content
+        from ..tools.file_operations import get_file_text
 
-        return get_file_content(project_registry.get_project(project), path, max_lines=max_lines, start_line=start_line)
+        return get_file_text(
+            project_registry.get_project(project),
+            path,
+            max_lines=max_lines,
+            start_line=start_line,
+        )
 
     @mcp_server.tool()
     def get_file_metadata(project: str, path: str) -> dict[str, Any]:
@@ -718,10 +723,10 @@ def _register_prompts(mcp_server: Any, container: DependencyContainer) -> None:
     def code_review(project: str, file_path: str) -> str:
         """Create a prompt for reviewing a code file."""
         from ..tools.analysis import extract_symbols
-        from ..tools.file_operations import get_file_content
+        from ..tools.file_operations import get_file_text
 
         project_obj = project_registry.get_project(project)
-        content = get_file_content(project_obj, file_path)
+        content = get_file_text(project_obj, file_path)
         language = language_registry.language_for_file(file_path)
 
         # Get structure information
@@ -760,10 +765,10 @@ def _register_prompts(mcp_server: Any, container: DependencyContainer) -> None:
     @mcp_server.prompt()
     def explain_code(project: str, file_path: str, focus: str | None = None) -> str:
         """Create a prompt for explaining a code file."""
-        from ..tools.file_operations import get_file_content
+        from ..tools.file_operations import get_file_text
 
         project_obj = project_registry.get_project(project)
-        content = get_file_content(project_obj, file_path)
+        content = get_file_text(project_obj, file_path)
         language = language_registry.language_for_file(file_path)
 
         focus_prompt = ""
@@ -811,10 +816,10 @@ def _register_prompts(mcp_server: Any, container: DependencyContainer) -> None:
     def suggest_improvements(project: str, file_path: str) -> str:
         """Create a prompt for suggesting code improvements."""
         from ..tools.analysis import analyze_code_complexity
-        from ..tools.file_operations import get_file_content
+        from ..tools.file_operations import get_file_text
 
         project_obj = project_registry.get_project(project)
-        content = get_file_content(project_obj, file_path)
+        content = get_file_text(project_obj, file_path)
         language = language_registry.language_for_file(file_path)
 
         try:

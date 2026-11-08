@@ -1,0 +1,6 @@
+# Protocol smoke test only. Passed as --config and MCP_TS_CONFIG_PATH so a
+# developer ~/.config/tree-sitter-mcp/config.yaml cannot turn this stdio
+# client into an HTTP listener.
+service:
+  server: false
+  transport: stdio

@@ -5,207 +5,142 @@ the tree-sitter library to ensure type safety with or without
 the library installed.
 """
 
-from typing import Any, Protocol, TypeVar, cast
-
-
-# Define protocols for tree-sitter types
-class LanguageProtocol(Protocol):
-    """Protocol for Tree-sitter Language class."""
-
-    def query(self, query_string: str) -> Any: ...
-
-
-class ParserProtocol(Protocol):
-    """Protocol for Tree-sitter Parser class."""
-
-    def set_language(self, language: Any) -> None: ...
-    def language(self, language: Any) -> None: ...  # Alternative name for set_language
-    def parse(self, bytes_input: bytes) -> Any: ...
-
-
-class TreeProtocol(Protocol):
-    """Protocol for Tree-sitter Tree class."""
-
-    @property
-    def root_node(self) -> Any: ...
-
-
-class NodeProtocol(Protocol):
-    """Protocol for Tree-sitter Node class."""
-
-    @property
-    def children(self) -> list[Any]: ...
-    @property
-    def named_children(self) -> list[Any]: ...
-    @property
-    def child_count(self) -> int: ...
-    @property
-    def named_child_count(self) -> int: ...
-    @property
-    def start_point(self) -> tuple[int, int]: ...
-    @property
-    def end_point(self) -> tuple[int, int]: ...
-    @property
-    def start_byte(self) -> int: ...
-    @property
-    def end_byte(self) -> int: ...
-    @property
-    def type(self) -> str: ...
-    @property
-    def is_named(self) -> bool: ...
-    @property
-    def parent(self) -> Any: ...
-    @property
-    def children_by_field_name(self) -> dict[str, list[Any]]: ...
-
-    def walk(self) -> Any: ...
-
-
-class CursorProtocol(Protocol):
-    """Protocol for Tree-sitter Cursor class."""
-
-    @property
-    def node(self) -> Any: ...
-
-    def goto_first_child(self) -> bool: ...
-    def goto_next_sibling(self) -> bool: ...
-    def goto_parent(self) -> bool: ...
-
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 # Type variables for type safety
 T = TypeVar("T")
 
-# Try to import actual tree-sitter types
-try:
-    from tree_sitter import Language as _Language
-    from tree_sitter import Node as _Node
-    from tree_sitter import Parser as _Parser
-    from tree_sitter import Tree as _Tree
-    from tree_sitter import TreeCursor as _TreeCursor
+# The type checker must see these names as classes. A try/except assignment
+# makes them variables, which cannot appear in annotations.
+if TYPE_CHECKING:
+    from tree_sitter import Language, Node, Parser, Tree, TreeCursor
+else:
+    try:
+        from tree_sitter import Language, Node, Parser, Tree, TreeCursor
 
-    # Export actual types if available
-    Language = _Language
-    Parser = _Parser
-    Tree = _Tree
-    Node = _Node
-    TreeCursor = _TreeCursor
-    HAS_TREE_SITTER = True
-except ImportError:
-    # Create stub classes if tree-sitter is not available
-    HAS_TREE_SITTER = False
+        HAS_TREE_SITTER = True
+    except ImportError:
+        HAS_TREE_SITTER = False
 
-    class DummyLanguage:
-        """Dummy implementation when tree-sitter is not available."""
+        class Language:
+            """Dummy implementation when tree-sitter is not available."""
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
+            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                self.query_string = ""
 
-        def query(self, query_string: str) -> Any:
-            """Dummy query method."""
-            self.query_string = query_string
-            return None
+            def query(self, query_string: str) -> Any:
+                """Dummy query method."""
+                self.query_string = query_string
+                return None
 
-    class DummyParser:
-        """Dummy implementation when tree-sitter is not available."""
+        class Parser:
+            """Dummy implementation when tree-sitter is not available."""
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
+            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                self.bytes_input = b""
 
-        def set_language(self, language: Any) -> None:
-            """Dummy set_language method."""
+            def set_language(self, language: Any) -> None:
+                """Dummy set_language method."""
 
-        def language(self, language: Any) -> None:
-            """Dummy language method (alternative to set_language)."""
+            def language(self, language: Any) -> None:
+                """Dummy language method (alternative to set_language)."""
 
-        def parse(self, bytes_input: bytes) -> Any:
-            """Dummy parse method."""
-            self.bytes_input = bytes_input
-            return None
+            def parse(self, bytes_input: bytes) -> Any:
+                """Dummy parse method."""
+                self.bytes_input = bytes_input
+                return None
 
-    class DummyNode:
-        """Dummy implementation when tree-sitter is not available."""
+        class Node:
+            """Dummy implementation when tree-sitter is not available."""
 
-        @property
-        def children(self) -> list[Any]:
-            return []
+            @property
+            def children(self) -> list[Any]:
+                """Child nodes."""
+                return []
 
-        @property
-        def named_children(self) -> list[Any]:
-            return []
+            @property
+            def named_children(self) -> list[Any]:
+                """Named child nodes."""
+                return []
 
-        @property
-        def child_count(self) -> int:
-            return 0
+            @property
+            def child_count(self) -> int:
+                """Number of children."""
+                return 0
 
-        @property
-        def named_child_count(self) -> int:
-            return 0
+            @property
+            def named_child_count(self) -> int:
+                """Number of named children."""
+                return 0
 
-        @property
-        def start_point(self) -> tuple[int, int]:
-            return (0, 0)
+            @property
+            def start_point(self) -> tuple[int, int]:
+                """Start row and column."""
+                return (0, 0)
 
-        @property
-        def end_point(self) -> tuple[int, int]:
-            return (0, 0)
+            @property
+            def end_point(self) -> tuple[int, int]:
+                """End row and column."""
+                return (0, 0)
 
-        @property
-        def start_byte(self) -> int:
-            return 0
+            @property
+            def start_byte(self) -> int:
+                """Start byte offset."""
+                return 0
 
-        @property
-        def end_byte(self) -> int:
-            return 0
+            @property
+            def end_byte(self) -> int:
+                """End byte offset."""
+                return 0
 
-        @property
-        def type(self) -> str:
-            return ""
+            @property
+            def type(self) -> str:
+                """Node type."""
+                return ""
 
-        @property
-        def is_named(self) -> bool:
-            return False
+            @property
+            def is_named(self) -> bool:
+                """Whether the node is named."""
+                return False
 
-        @property
-        def parent(self) -> Any:
-            return None
+            @property
+            def parent(self) -> Any:
+                """Parent node."""
+                return None
 
-        @property
-        def children_by_field_name(self) -> dict[str, list[Any]]:
-            return {}
+            @property
+            def children_by_field_name(self) -> dict[str, list[Any]]:
+                """Children grouped by field name."""
+                return {}
 
-        def walk(self) -> Any:
-            return DummyTreeCursor()
+            def walk(self) -> Any:
+                """Return a cursor at this node."""
+                return TreeCursor()
 
-    class DummyTreeCursor:
-        """Dummy implementation when tree-sitter is not available."""
+        class TreeCursor:
+            """Dummy implementation when tree-sitter is not available."""
 
-        @property
-        def node(self) -> Any:
-            return DummyNode()
+            @property
+            def node(self) -> Any:
+                """Node under the cursor."""
+                return Node()
 
-        def goto_first_child(self) -> bool:
-            return False
+            def goto_first_child(self) -> bool:
+                return False
 
-        def goto_next_sibling(self) -> bool:
-            return False
+            def goto_next_sibling(self) -> bool:
+                return False
 
-        def goto_parent(self) -> bool:
-            return False
+            def goto_parent(self) -> bool:
+                return False
 
-    class DummyTree:
-        """Dummy implementation when tree-sitter is not available."""
+        class Tree:
+            """Dummy implementation when tree-sitter is not available."""
 
-        @property
-        def root_node(self) -> Any:
-            return DummyNode()
-
-    # Export dummy types for type checking
-    # Declare dummy types for when tree-sitter is not available
-    Language = DummyLanguage  # type: ignore[misc, assignment]
-    Parser = DummyParser  # type: ignore[misc, assignment]
-    Tree = DummyTree  # type: ignore[misc, assignment]
-    Node = DummyNode  # type: ignore[misc, assignment]
-    TreeCursor = DummyTreeCursor  # type: ignore[misc, assignment]
+            @property
+            def root_node(self) -> Any:
+                """Root node."""
+                return Node()
 
 
 # Helper function to safely cast to tree-sitter types
