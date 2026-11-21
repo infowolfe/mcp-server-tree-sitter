@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!DOCTYPE root [
+<!ATTLIST root
+  id ID #REQUIRED
+  ref IDREF #IMPLIED
+  refs IDREFS #IMPLIED
+  ent ENTITY "logo"
+  ents ENTITIES #IMPLIED
+  token NMTOKEN "x"
+  tokens NMTOKENS #IMPLIED
+  kind CDATA #FIXED "root"
+  note CDATA "plain"
+  flag (yes|no|1) "yes"
+  icon NOTATION (gif|png) #REQUIRED
+  extra CDATA %extra;
+>
+<!ATTLIST %aname; id ID #REQUIRED>
+<!ATTLIST child %adef;>
+]>
+<root id="a" flag="yes"/>

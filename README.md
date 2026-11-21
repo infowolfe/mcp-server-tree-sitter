@@ -446,20 +446,6 @@ Clients name a source tree by registering its directory, then pass that project 
 
 ## For Developers
 
-### Diagnostic Capabilities
-
-The MCP Tree-sitter Server includes a diagnostic framework to help identify and fix issues:
-
-```bash
-# Run diagnostic tests
-make test-diagnostics
-
-# CI-friendly version (won't fail the build on diagnostic issues)
-make test-diagnostics-ci
-```
-
-Diagnostic tests provide detailed information about the server's behavior and can help isolate specific issues. For more information about the diagnostic framework, please see the [diagnostics documentation](docs/diagnostics.md).
-
 ### Type Safety Considerations
 
 The MCP Tree-sitter Server maintains type safety when interfacing with tree-sitter libraries through careful design patterns and protocols. If you're extending the codebase, please review the [type safety guide](docs/tree-sitter-type-safety.md) for important information about handling tree-sitter API variations.

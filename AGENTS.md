@@ -2,6 +2,14 @@
 
 Instructions for AI coding agents working in this repository.
 
+## Testing
+
+End-to-end tests, plus critical smokes. That is the suite.
+
+An end-to-end test drives the server the way a client does and checks the result. A smoke covers one critical or fragile path. It is not a tour of every tool, flag, or happy path.
+
+Do not add unit tests. Wiring, registries, mappings, name lists, and readbacks of values the test just set are not tests. If someone says a test is not cosmetic, they have to name the bug and the assertion that catches it. Do not keep the test on the claim alone.
+
 ## Project Overview
 
 MCP Tree-sitter Server — a Model Context Protocol server providing code analysis via tree-sitter. Python 3.10+, packaged with hatchling, managed with uv.
@@ -22,7 +30,7 @@ All of these must pass — CI enforces them:
 ruff check .                     # Lint (every stable Ruff rule; see pyproject.toml)
 ruff format --check .            # Format check, including docs
 mypy src/mcp_server_tree_sitter  # Type check
-pytest tests/                    # 217+ tests, must all pass
+pytest tests/                    # suite must pass
 ```
 
 Or use the Makefile: `make prepare`

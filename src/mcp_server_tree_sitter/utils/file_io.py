@@ -8,15 +8,18 @@ from pathlib import Path
 
 
 def read_text_file(path: str | Path) -> list[str]:
-    """Safely read a text file with proper encoding handling.
+    """Read a text file as UTF-8.
 
     Args:
         path: Path to the file
 
     Returns:
         List of lines from the file
+
+    Raises:
+        UnicodeDecodeError: If the file is not valid UTF-8
     """
-    with open(str(path), encoding="utf-8", errors="replace") as handle:
+    with open(str(path), encoding="utf-8") as handle:
         return handle.readlines()
 
 
@@ -119,11 +122,14 @@ def parse_file_with_encoding(path: str | Path, encoding: str = "utf-8") -> tuple
 
     Returns:
         Tuple of (binary_content, decoded_lines)
+
+    Raises:
+        UnicodeDecodeError: If the file is not valid in ``encoding``
     """
     binary_content = read_binary_file(path)
 
     # Now decode the binary content with the specified encoding
-    text = binary_content.decode(encoding, errors="replace")
+    text = binary_content.decode(encoding)
     lines = text.splitlines(True)  # Keep line endings
 
     return binary_content, lines
@@ -139,8 +145,11 @@ def read_file_lines(path: str | Path, start_line: int = 0, max_lines: int | None
 
     Returns:
         List of requested lines
+
+    Raises:
+        UnicodeDecodeError: If the file is not valid UTF-8
     """
-    with open(str(path), encoding="utf-8", errors="replace") as handle:
+    with open(str(path), encoding="utf-8") as handle:
         # Skip lines before start_line
         for _ in range(start_line):
             next(handle, None)

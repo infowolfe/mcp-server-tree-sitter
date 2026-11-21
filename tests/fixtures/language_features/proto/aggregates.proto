@@ -1,0 +1,40 @@
+syntax = "proto2";
+
+message Aggregates {
+  oneof choice {
+    string name = 1;
+    int32 id = 2 [json_name = "id", deprecated = false];
+    group Grouped = 3 {
+      int32 x = 1;
+    }
+    option (opt) = 1;
+    ;
+  }
+
+  map<int32, string> by_int32 = 10;
+  map<int64, int64> by_int64 = 11;
+  map<uint32, uint32> by_uint32 = 12;
+  map<uint64, uint64> by_uint64 = 13;
+  map<sint32, sint32> by_sint32 = 14;
+  map<sint64, sint64> by_sint64 = 15;
+  map<fixed32, fixed32> by_fixed32 = 16;
+  map<fixed64, fixed64> by_fixed64 = 17;
+  map<sfixed32, sfixed32> by_sfixed32 = 18;
+  map<sfixed64, sfixed64> by_sfixed64 = 19;
+  map<bool, bool> by_bool = 20;
+  map<string, bytes> by_string = 21;
+  map<string, .pkg.Type> by_message = 22 [(custom) = true];
+
+  group Bare = 30 {
+    string value = 1;
+  }
+  optional group OptionalGroup = 31 [deprecated = true] {
+    int32 n = 1;
+  }
+  required group RequiredGroup = 32 {
+    int32 n = 1;
+  }
+  repeated group RepeatedGroup = 33 {
+    ;
+  }
+}

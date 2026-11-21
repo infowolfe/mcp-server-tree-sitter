@@ -15,7 +15,8 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-_SKIP = {"tree-sitter", "tree-sitter-language-pack"}
+# The server distribution is not a grammar. Its name still matches tree-sitter-*.
+_SKIP = {"tree-sitter", "tree-sitter-language-pack", "tree-sitter-mcp-ng"}
 _ID_ALIASES = {"c-sharp": "csharp", "c_sharp": "csharp"}
 _MODULE_ALIASES = {"csharp": ("tree_sitter_c_sharp",)}
 _FUNCTION_ALIASES = {

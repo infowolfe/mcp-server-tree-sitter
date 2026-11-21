@@ -11,9 +11,38 @@ from ..utils.security import validate_file_access
 from ..utils.tree_sitter_helpers import (
     get_node_text,
     parse_source,
+    walk_tree,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def named_node_types(root: Any) -> list[str]:
+    """Return the sorted named node types in a tree.
+
+    The walk is not clipped. Callers that only need the set of kinds should
+    use this instead of serializing the whole tree.
+
+    Args:
+        root: Tree-sitter root node
+
+    Returns:
+        Sorted named node types
+    """
+    found: set[str] = set()
+    cursor = walk_tree(root)
+    walking = True
+    while walking:
+        node = cursor.node
+        if node is not None and node.is_named:
+            found.add(node.type)
+        if cursor.goto_first_child():
+            continue
+        while not cursor.goto_next_sibling():
+            if not cursor.goto_parent():
+                walking = False
+                break
+    return sorted(found)
 
 
 def get_file_ast(
@@ -24,6 +53,7 @@ def get_file_ast(
     max_depth: int | None = None,
     include_text: bool = True,
     language: str | None = None,
+    include_node_types: bool = False,
 ) -> dict[str, Any]:
     """Get the AST for a file.
 
@@ -35,6 +65,8 @@ def get_file_ast(
         max_depth: Maximum depth to traverse the tree
         include_text: Whether to include node text
         language: Grammar id to use instead of the filename
+        include_node_types: Include named node types from the full tree.
+            ``max_depth`` does not clip this set.
 
     Returns:
         AST as a nested dictionary
@@ -57,7 +89,7 @@ def get_file_ast(
 
     tree, source_bytes = parse_file(abs_path, language, language_registry, tree_cache)
 
-    return {
+    result = {
         "file": path,
         "language": language,
         "tree": node_to_dict(
@@ -68,6 +100,9 @@ def get_file_ast(
             max_depth=max_depth if max_depth is not None else 5,
         ),
     }
+    if include_node_types:
+        result["node_types"] = named_node_types(tree.root_node)
+    return result
 
 
 def parse_file(file_path: Any, language: str, language_registry: Any, tree_cache: Any) -> tuple[Any, bytes]:
@@ -83,7 +118,7 @@ def parse_file(file_path: Any, language: str, language_registry: Any, tree_cache
         (Tree, source_bytes) tuple
 
     Raises:
-        ParsingError: If parsing fails
+        ParsingError: If parsing fails. A cache status failure is not wrapped as one.
     """
     # Always check the cache first, even if caching is disabled
     # This ensures cache misses are tracked correctly in tests
@@ -98,24 +133,18 @@ def parse_file(file_path: Any, language: str, language_registry: Any, tree_cache
         # Use source directly with parser to avoid parser vs. language confusion
         source_bytes = read_binary_file(file_path)
         tree = parse_source(source_bytes, parser)
-        result_tuple = (tree, source_bytes)
-
-        # Cache the tree only if caching is enabled
-        is_cache_enabled = False
-        try:
-            # Get cache enabled state from tree_cache
-            is_cache_enabled = tree_cache.cache_enabled()
-        except Exception:
-            # Fallback to instance value if method not available
-            is_cache_enabled = getattr(tree_cache, "enabled", False)
-
-        # Store in cache only if enabled
-        if is_cache_enabled:
-            tree_cache.put(file_path, language, tree, source_bytes)
-
-        return result_tuple
     except Exception as e:
         raise ParsingError(f"Error parsing {file_path}: {e}") from e
+
+    # A missing method can fall back to the instance flag. Any other failure
+    # must propagate: it is not "cache disabled", and it is not a parse error.
+    try:
+        is_cache_enabled = tree_cache.cache_enabled()
+    except AttributeError:
+        is_cache_enabled = getattr(tree_cache, "enabled", False)
+    if is_cache_enabled:
+        tree_cache.put(file_path, language, tree, source_bytes)
+    return tree, source_bytes
 
 
 def find_node_at_position(root_node: Any, row: int, column: int) -> Any | None:
@@ -701,8 +730,8 @@ def _dart_constructor_name(node: Any, source_bytes: bytes) -> str | None:
 def _node_text(node: Any, source_bytes: bytes) -> str:
     text = get_node_text(node, source_bytes, decode=True)
     if isinstance(text, bytes):
-        return text.decode("utf-8", errors="replace")
-    return str(text)
+        return str(text)
+    return text
 
 
 def _truncate_lines(text: str, max_lines: int) -> tuple[str, bool]:

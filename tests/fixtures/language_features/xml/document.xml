@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- lead comment -->
+<?xml-stylesheet type="text/xsl" href="style.xsl" title="main"?>
+<?xml-stylesheet type='text/css' href='alt.css'?>
+<?xml-model href="schema.rng" type="application/relax-ng-compact-syntax"?>
+<?app keep this?>
+<?target?>
+<root id="one" class='two' ref="a&amp;b&#65;&#x42;" empty="">
+  hello &amp; &#65; &#x42;
+  <child name="n">text</child>
+  <empty/>
+  <nested><inner>more</inner></nested>
+  <![CDATA[raw <data> & not parsed]]>
+  <![CDATA[]]>
+  <!-- inside -->
+  <?inside data?>
+</root>
+<?after data?>
+<!-- trailing -->

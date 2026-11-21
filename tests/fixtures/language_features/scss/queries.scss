@@ -1,0 +1,40 @@
+@media screen and (min-width: 1px), not print, (screen) {
+  a {
+    color: red;
+  }
+}
+@supports not (display: grid) {
+  a {
+    display: block;
+  }
+}
+@supports selector(a > b) {
+  a {
+    color: red;
+  }
+}
+@keyframes spin {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+  50% {
+    opacity: .5;
+  }
+}
+@-webkit-keyframes spin {
+  from {
+  }
+  to {
+  }
+}
+@foo bar;
+@foo screen {
+  a {
+    color: red;
+  }
+}
+@custom 1px;
+@apply color;

@@ -1,0 +1,95 @@
+"quoted" {
+  color: red;
+}
+
+> span {
+}
+
+~ span {
+}
+
++ span {
+}
+
+.\31 23 {
+}
+
+.\( {
+}
+
+.\#id {
+}
+
+.foo\:bar {
+}
+
+@media screen or print {
+  a {
+    color: red;
+  }
+}
+
+@media (font: 1px Arial) {
+  a {
+    color: red;
+  }
+}
+
+@-webkit-keyframes slide {
+  from, to {
+    left: 0;
+  }
+}
+
+@layer base, theme {
+  a {
+    color: red;
+  }
+}
+
+@layer base;
+
+@scope (span) to (.x) {
+  a {
+    color: red;
+  }
+}
+
+@scope (nav > a) to (.current) {
+  a {
+    color: red;
+  }
+}
+
+div {
+  @layer x;
+  @charset "utf-8";
+  @import "a.css" print;
+  @namespace svg url("http://example.com");
+
+  @keyframes nested {
+    from {
+      left: 0;
+    }
+  }
+}
+
+color: red;
+--brand: #fff;
+
+a {
+  grid-template-columns: [1, 2px];
+  grid-template-rows: [red, #fff, 1px + 2px];
+  grid-template: [1];
+  background: [rgb(1, 2, 3), url("x")];
+  transform: foo(1; 2);
+  @apply bg-red text-lg;
+  @apply bg-red !default;
+  @apply !important;
+  @apply mt-1 text-sm !default !important;
+}
+
+// line comment
+span {
+  color: blue;
+}

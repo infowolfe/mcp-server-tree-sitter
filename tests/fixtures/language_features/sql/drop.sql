@@ -1,0 +1,41 @@
+DROP FUNCTION my_function;
+
+DROP FUNCTION IF EXISTS my_function;
+
+DROP TABLE my_table;
+
+DROP TABLE my_table.my_schema.my_table;
+
+DROP TABLE my_table CASCADE;
+
+DROP VIEW my_view;
+
+DROP VIEW my_database.my_schema.my_view;
+
+DROP INDEX idx;
+
+DROP INDEX idx ON tbl;
+
+DROP INDEX CONCURRENTLY IF EXISTS idx CASCADE ON tbl;
+
+DROP INDEX CONCURRENTLY IF EXISTS idx RESTRICT ON tbl;
+
+DROP SCHEMA IF EXISTS myschema CASCADE;
+
+DROP DATABASE IF EXISTS hollywood WITH FORCE;
+
+DROP ROLE hansel;
+DROP GROUP fairy;
+DROP USER rapunzel;
+
+DROP SEQUENCE IF EXISTS serial RESTRICT;
+
+DROP EXTENSION my_extension;
+
+DROP MATERIALIZED VIEW my_view;
+
+DROP MATERIALIZED VIEW IF EXISTS my_view;
+
+DROP MATERIALIZED VIEW IF EXISTS my_view CASCADE;
+
+DROP MATERIALIZED VIEW myschema.my_view;

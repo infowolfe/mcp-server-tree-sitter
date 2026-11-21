@@ -1,0 +1,1 @@
+SELECT greet FROM t;

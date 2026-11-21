@@ -70,9 +70,6 @@ testpaths = ["tests"]
 python_files = "test_*.py"
 python_classes = "Test*"
 python_functions = "test_*"
-markers = [
-    "diagnostic: mark test as producing diagnostic information",
-]
 
 [tool.mypy]
 python_version = "3.10"
@@ -96,6 +93,12 @@ warn_no_return = false
 [tool.ruff]
 line-length = 120
 target-version = "py310"
+# Corpus files are inputs for the client test, not package source.
+extend-exclude = [
+    "tests/fixtures/languages",
+    "tests/fixtures/language_features",
+    "tests/fixtures/parse_failures",
+]
 
 [tool.ruff.lint]
 # Every stable rule. Ignores are formatter conflicts, incompatible docstring

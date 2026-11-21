@@ -1,0 +1,28 @@
+scalar: &greet greet
+alias: *greet
+local: ! greet
+secondary: !!str greet
+verbatim: !<tag:yaml.org,2002:str> greet
+nonspecific: ! greet
+anchor_then_tag: &anchor_first !!str greet
+tag_then_anchor: !!str &anchor_second greet
+sequence: &items
+  - one
+  - two
+tagged_map: !!map
+  a: 1
+tagged_seq: !!seq
+  - 1
+flow_map: {&key name: !!str greet, again: *key}
+flow_seq: [&anchored 1, !!str 2, *anchored]
+base: &base
+  name: greet
+merged:
+  <<: *base
+  extra: 1
+...
+---
+&root
+- 1
+- 2
+...

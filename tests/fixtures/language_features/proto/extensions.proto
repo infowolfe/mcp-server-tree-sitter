@@ -1,0 +1,21 @@
+syntax = "proto2";
+
+extend .foo.Bar {
+  optional string extra = 100;
+  optional int32 tagged = 0x10;
+  group Extra = 101 {
+    int32 n = 1;
+  }
+  ;
+}
+
+message Host {
+  extensions 100 to 199, 1000 to max [(my.ext) = true];
+  extensions 1, 2 to 4;
+  extensions 500 to max;
+  extend foo.Baz {
+    optional int32 x = 50;
+    repeated string y = 51 [deprecated = true];
+  }
+  reserved 9 to max;
+}

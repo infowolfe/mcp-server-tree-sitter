@@ -1,0 +1,64 @@
+# Block mappings, sequences, explicit keys, and block scalars.
+name: greet
+count: 1
+empty:
+nested:
+  child: true
+  list:
+    - one
+    - two
+    -
+items:
+  - one
+  - - 1
+    - 2
+  - key: value
+  - |
+      nested literal
+  - >
+      nested folded
+literal: |
+  hello
+  world
+literal_keep: |+
+  kept
+
+literal_strip: |-
+  stripped
+folded: >
+  hello
+  world
+folded_strip: >-
+  folded
+indented: |2
+  marked
+folded_keep_indent: >+2
+  more
+commented: | # header
+  body
+plain_multiline: hello
+  world
+...
+---
+- one
+- two
+-
+...
+---
+|
+  root literal
+...
+---
+>
+  root folded
+...
+---
+? - a
+  - b
+: value
+? plain
+: kept
+?
+:
+  nested: 1
+...

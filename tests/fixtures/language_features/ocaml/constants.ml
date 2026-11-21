@@ -1,0 +1,39 @@
+let hole = _
+let yacc_slot = $1
+let empty_unit = ()
+let begin_unit = begin end
+let unboxed_unit = #()
+let yes = true
+let no = false
+let unboxed_yes = #true
+let unboxed_no = #false
+let nothing = []
+
+let decimal = 1_000
+let hex = 0x1A
+let octal = 0o77
+let binary = 0b1010
+let fractional = 1.5e-2
+let hex_float = 0x1.fp1
+let suffixed = 1n
+let unboxed_float = #3.14
+let unboxed_int = #42n
+let negative = -3
+let positive = +4
+let dot_plus = +.1.0
+let dot_minus = -.1.0
+
+let letter = 'a'
+let escaped_char = '\n'
+let hex_char = '\x41'
+let octal_char = '\o001'
+let decimal_char = '\065'
+let quote_char = '\''
+let space_char = '\ '
+let unboxed_char = #'z'
+
+let plain = "escapes \n\t\\\" and unicode \\u{1F600} and a break \\\n next"
+let formats = "count %d width %-10.2f star %*d long %ld bang %! at %@ comma %,"
+let pretty = "box @[ @] comma @, space @  semi @; dot @. brace @{ @} query @? nl @\\n depth @<2>"
+let quoted = {|quoted %s box @[ |}
+let tagged = {tag|quoted %d @]|tag}

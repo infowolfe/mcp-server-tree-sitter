@@ -1,0 +1,47 @@
+syntax = "proto2";
+
+// Scalar fields, labels, qualified types, and nested definitions.
+export message Greeter {
+  optional int32 id = 1;
+  required int64 count = 2;
+  repeated uint32 flags = 3;
+  optional repeated string names = 4 [deprecated = true, (custom.opt) = false];
+  double score = 5;
+  float ratio = 6;
+  uint64 big = 7;
+  sint32 zig = 8;
+  sint64 zag = 9;
+  fixed32 fix32 = 10;
+  fixed64 fix64 = 11;
+  sfixed32 sfix32 = 12;
+  sfixed64 sfix64 = 13;
+  bool ready = 14;
+  bytes payload = 15;
+  Inner nested = 16;
+  .demo.Outer absolute = 17;
+  pkg.Type qualified = 18;
+  message.v1.Foo keyword_message = 19;
+  extend.foo.Bar keyword_extend = 20;
+  enum.Color keyword_enum = 21;
+  map.Key keyword_map = 22;
+  group.Item keyword_group = 23;
+  oneof.Choice keyword_oneof = 24;
+  option.Setting keyword_option = 25;
+  reserved.Name keyword_reserved = 26;
+  extensions.Extra keyword_extensions = 27;
+  export.Visible keyword_export = 28;
+  local.Hidden keyword_local = 29;
+  .message.Root dotted_keyword = 30;
+  int32 zero = 0;
+  int32 hex_tag = 0x2A;
+  int32 oct_tag = 010;
+
+  local message Inner {
+    string value = 1;
+    ;
+  }
+
+  enum Color {
+    RED = 0;
+  }
+}

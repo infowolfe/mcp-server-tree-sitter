@@ -1,0 +1,127 @@
+div,
+span,
+* {
+}
+
+.btn {
+}
+
+#main {
+}
+
+a:hover {
+}
+
+a::before {
+}
+
+a[href] {
+}
+
+a[href="x"] {
+}
+
+a[href=x] {
+}
+
+a[title~="x"][href^="h"][lang|="en"][class*="a"][href$=".css"] {
+}
+
+[svg|href="x"] {
+}
+
+[*|href] {
+}
+
+div > span {
+}
+
+div span {
+}
+
+div ~ span {
+}
+
+div + span {
+}
+
+svg|a {
+}
+
+*|a {
+}
+
+|a {
+}
+
+:nth-child(2n + 1 of .item) {
+}
+
+:nth-child(2n+1) {
+}
+
+:nth-child(n) {
+}
+
+:nth-child(even) {
+}
+
+:nth-last-child(odd) {
+}
+
+:nth-child(3) {
+}
+
+:nth-last-child(-n+3 of li) {
+}
+
+:has(> div) {
+}
+
+:not(div, .x) {
+}
+
+:is(div) {
+}
+
+:where(div) {
+}
+
+:host {
+}
+
+:host(.a) {
+}
+
+:host(:not(.x)) {
+}
+
+:host-context(div) {
+}
+
+:host-context(.a > .b) {
+}
+
+:lang(en, fr) {
+}
+
+::part(button) {
+}
+
+::part(a, b) {
+}
+
+::slotted(*) {
+}
+
+div.foo#bar:hover::before[attr="x"] {
+}
+
+a + b ~ c > d e {
+}
+
+div :hover {
+}
+
+div /* between */ span {
+}

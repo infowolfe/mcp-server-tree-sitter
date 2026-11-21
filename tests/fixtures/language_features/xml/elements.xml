@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!DOCTYPE root SYSTEM "elements.dtd" [
+<!ELEMENT root (child|item)*>
+<!ELEMENT child (#PCDATA|emph)*>
+<!ELEMENT emph (#PCDATA)>
+<!ELEMENT item EMPTY>
+<!ELEMENT any ANY>
+<!ELEMENT seq (a,b?,c+)>
+<!ELEMENT choice (a|b)?>
+<!ELEMENT repeat (a,b)+>
+<!ELEMENT nest ((a|b),c)*>
+<!ELEMENT %ename; EMPTY>
+<!ELEMENT via %cspec;>
+<!ELEMENT mixed (#PCDATA|%n;)*>
+]>
+<root/>

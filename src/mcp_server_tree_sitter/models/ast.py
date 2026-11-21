@@ -71,7 +71,7 @@ def summarize_node(node: Any, source_bytes: bytes | None = None) -> dict[str, An
             # Use helper function to get text safely - make sure to decode
             text = get_node_text(safe_node, source_bytes, decode=True)
             if isinstance(text, bytes):
-                text = text.decode("utf-8", errors="replace")
+                text = str(text)
             lines = text.splitlines()
             if lines:
                 snippet = lines[0][:50]

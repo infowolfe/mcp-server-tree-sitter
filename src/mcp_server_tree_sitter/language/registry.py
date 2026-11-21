@@ -32,6 +32,8 @@ _COMPOUND_MAP = {
 _PARSE_ALIASES = {
     "css_modules": "css",
     "scss_modules": "scss",
+    # common_languages still publishes this name. The pack id is objc.
+    "objective_c": "objc",
 }
 
 
@@ -80,6 +82,7 @@ class LanguageRegistry:
             "h": "c",
             "hpp": "cpp",
             "hh": "cpp",
+            "m": "objc",
             "cs": "csharp",
             "php": "php",
             "scala": "scala",
@@ -196,6 +199,7 @@ class LanguageRegistry:
             "yaml",
             "markdown",
             "csharp",
+            "objc",
             "objective_c",
             "xml",
         ]

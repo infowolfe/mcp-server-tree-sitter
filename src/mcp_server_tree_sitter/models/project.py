@@ -1,5 +1,6 @@
 """Project model for MCP server."""
 
+import logging
 import os
 import threading
 import time
@@ -10,6 +11,8 @@ from typing_extensions import Self
 
 from ..exceptions import ProjectError
 from ..utils.path import get_project_root, normalize_path, safe_relative_path
+
+logger = logging.getLogger(__name__)
 
 
 class Project:
@@ -58,7 +61,13 @@ class Project:
                 config = get_config()
                 excluded_dirs = set(config.security.excluded_dirs)
             except Exception:
-                excluded_dirs = {".git", "node_modules", "__pycache__"}
+                from ..config import SecurityConfig
+
+                logger.warning(
+                    "Could not read excluded directories from config; using the default list",
+                    exc_info=True,
+                )
+                excluded_dirs = set(SecurityConfig().excluded_dirs)
 
             for root, dirs, files in os.walk(self.root_path):
                 # Prune hidden and excluded directories in-place to prevent descent

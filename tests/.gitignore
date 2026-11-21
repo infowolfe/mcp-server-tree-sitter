@@ -1,2 +1,5 @@
-# Reports
+# Reports. Fixture JSON is source for the language client, not a report.
 *.json
+!fixtures/languages/app.json
+!fixtures/language_features/json/*.json
+!fixtures/parse_failures/json/*.json

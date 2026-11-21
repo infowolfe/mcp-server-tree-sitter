@@ -1,0 +1,20 @@
+<?xml version="1.1" encoding="ISO-8859-1"?>
+<!DOCTYPE root PUBLIC "-//example//entities" "entities.dtd" [
+<!ENTITY logo "Logo">
+<!ENTITY amp "a&amp;b&#38;%p;">
+<!ENTITY quoted 'single'>
+<!ENTITY pic SYSTEM "pic.png" NDATA png>
+<!ENTITY ext PUBLIC "-//example//pic" "pic.ent" NDATA %ndata;>
+<!ENTITY %ename; "named">
+<!ENTITY % extra "CDATA #IMPLIED">
+<!ENTITY % shared SYSTEM "shared.ent">
+<!ENTITY % pub PUBLIC "-//example//shared" "shared.ent">
+<!NOTATION png SYSTEM "image/png">
+<!NOTATION gif PUBLIC "-//example//gif" "gif.sys">
+<!NOTATION txt PUBLIC "-//example//txt">
+<!NOTATION note PUBLIC '-//example//note'>
+<!NOTATION %nname; SYSTEM 'note.sys'>
+<?inner target?>
+<!-- subset comment -->
+]>
+<root>&logo;</root>

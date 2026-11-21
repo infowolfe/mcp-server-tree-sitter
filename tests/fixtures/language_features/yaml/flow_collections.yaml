@@ -1,0 +1,26 @@
+empty_map: {}
+empty_seq: []
+mapping: {name: greet, count: 1}
+nested:
+  {
+    inner: [1, 2, 3],
+    more: {a: 1, b: 2},
+  }
+pairs: [name: greet, count: 1]
+explicit: {? name: greet}
+explicit_nl:
+  {
+    ? name
+    : greet
+  }
+mixed: [{a: 1}, [2, 3], plain]
+...
+---
+{}
+...
+---
+[]
+...
+---
+[? key: value, plain]
+...

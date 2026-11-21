@@ -713,7 +713,7 @@ def analyze_code_complexity(
         tree, source_bytes = parse_with_cached_tree(abs_path, language, safe_lang)
 
         # Calculate basic metrics from the same bytes the tree came from.
-        lines = source_bytes.decode("utf-8", errors="replace").splitlines()
+        lines = source_bytes.decode("utf-8").splitlines()
 
         line_count = len(lines)
         empty_lines = sum(1 for line in lines if line.strip() == "")

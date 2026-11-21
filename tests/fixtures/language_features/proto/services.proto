@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+service Greeter {
+  option deprecated = false;
+  rpc Say (Request) returns (Reply);
+  rpc Stream (stream Request) returns (stream Reply) {
+    option idempotency_level = IDEMPOTENT;
+    ;
+  }
+  rpc ClientStream (stream Request) returns (Reply);
+  rpc ServerStream (Request) returns (stream Reply) {
+  }
+  rpc Qualified (.foo.Request) returns (.foo.Reply);
+  rpc Keyword (message.v1.Request) returns (extend.v1.Reply) {}
+  ;
+}

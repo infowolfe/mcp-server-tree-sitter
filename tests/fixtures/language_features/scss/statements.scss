@@ -1,0 +1,12 @@
+@charset "UTF-8";
+@import "theme" screen, print;
+@import url("extra.css");
+@namespace svg "http://www.w3.org/2000/svg";
+@namespace url("http://www.w3.org/2000/svg");
+@use "module";
+@forward "shared";
+@error "stop";
+@warn "careful";
+@debug 1 + 2;
+/* file comment */
+// line comment

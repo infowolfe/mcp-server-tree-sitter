@@ -1,0 +1,3 @@
+-fblocks
+-fobjc-runtime=macosx
+-Wno-everything

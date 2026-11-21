@@ -1,0 +1,3 @@
+let open = ...
+infix operator +++ { associativity left precedence 140 }
+let counted: [3 of Int] = []

@@ -1,0 +1,8 @@
+{:linters
+ {:syntax {:level :off}
+  :unresolved-symbol {:level :off}
+  :unresolved-var {:level :off}
+  :unresolved-namespace {:level :off}
+  :missing-map-value {:level :off}
+  :invalid-arity {:level :off}
+  :not-a-function {:level :off}}}

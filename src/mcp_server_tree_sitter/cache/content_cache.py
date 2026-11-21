@@ -44,15 +44,32 @@ def _sha256(data: bytes) -> str:
 
 
 def pack_version() -> str:
-    """Return the installed tree-sitter-language-pack version."""
-    if _PackVersion.value is None:
-        try:
-            from importlib.metadata import version
+    """Return the installed tree-sitter-language-pack version.
 
-            _PackVersion.value = version("tree-sitter-language-pack")
-        except Exception:
-            _PackVersion.value = "unknown"
-    return _PackVersion.value
+    A lookup failure is not remembered. The next call tries again.
+    """
+    if _PackVersion.value is not None:
+        return _PackVersion.value
+    from importlib.metadata import version
+
+    found = version("tree-sitter-language-pack")
+    _PackVersion.value = found
+    return found
+
+
+def _pack_version_for_key() -> str | None:
+    """Return the pack version, or None when the package is not installed.
+
+    None skips the cache. The failure is not stored and is not used as a key.
+    Any other error propagates.
+    """
+    from importlib.metadata import PackageNotFoundError
+
+    try:
+        return pack_version()
+    except PackageNotFoundError:
+        logger.debug("language pack version unavailable", exc_info=True)
+        return None
 
 
 def default_cache_dir() -> Path:
@@ -118,6 +135,9 @@ class ContentCache:
         """
         if not self._allowed():
             return None
+        if _pack_version_for_key() is None:
+            self.misses += 1
+            return None
         self.maybe_trim()
         try:
             content_hash = self._content_hash(Path(file_path)) if source_bytes is None else _sha256(source_bytes)
@@ -145,6 +165,8 @@ class ContentCache:
         not update the stat note.
         """
         if not self._allowed():
+            return
+        if _pack_version_for_key() is None:
             return
         try:
             payload = json.dumps(value, ensure_ascii=False)

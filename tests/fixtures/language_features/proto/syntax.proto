@@ -1,0 +1,17 @@
+// File header: syntax, imports, package, and file-level options.
+syntax = "proto" "3";
+
+import "other.proto";
+import weak "weak.proto";
+import public "public.proto";
+import option "option" ".proto";
+
+package demo.v1.api;
+
+option java_package = "com.example.demo";
+option java_multiple_files = true;
+option (custom.opt).field = false;
+option (.fully.qual) = "name";
+option (foo.bar).baz.(.qux).name = 1;
+
+;

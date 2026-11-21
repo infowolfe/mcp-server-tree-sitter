@@ -234,6 +234,7 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
         max_depth: int | None = None,
         include_text: bool = True,
         language: str | None = None,
+        include_node_types: bool = False,
     ) -> dict[str, Any]:
         """Get abstract syntax tree for a file.
 
@@ -243,6 +244,8 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
             max_depth: Maximum depth of the tree (default: 5)
             include_text: Whether to include node text
             language: Grammar id to use instead of the filename
+            include_node_types: Include named node types from the full tree.
+                ``max_depth`` does not clip this set.
 
         Returns:
             AST as a nested dictionary
@@ -260,6 +263,7 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
             max_depth=depth,
             include_text=include_text,
             language=language,
+            include_node_types=include_node_types,
         )
 
     @mcp_server.tool()

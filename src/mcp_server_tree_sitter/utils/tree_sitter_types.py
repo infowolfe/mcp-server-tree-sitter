@@ -104,6 +104,11 @@ else:
                 return False
 
             @property
+            def has_error(self) -> bool:
+                """Whether this node or a descendant is an error or missing."""
+                return False
+
+            @property
             def parent(self) -> Any:
                 """Parent node."""
                 return None

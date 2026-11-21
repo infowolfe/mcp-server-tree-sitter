@@ -1,0 +1,13 @@
+{
+  "name": "value",
+  "empty": "",
+  "note": "line:\n",
+  "nested": {
+    "flag": true,
+    "other": false,
+    "missing": null,
+    "count": -1.5E+10,
+    "items": [0, 1.5, 1e+2, "text", true, false, null, {"inner": []}],
+    "one": [0]
+  }
+}

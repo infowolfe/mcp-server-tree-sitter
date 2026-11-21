@@ -53,6 +53,7 @@ def node_to_dict_cursor(
         "start_byte": safe_node.start_byte,
         "end_byte": safe_node.end_byte,
         "named": safe_node.is_named,
+        "has_error": safe_node.has_error,
         "children_count": safe_node.child_count,
     }
 
@@ -105,6 +106,7 @@ def node_to_dict_cursor(
             "start_byte": current_node.start_byte,
             "end_byte": current_node.end_byte,
             "named": current_node.is_named,
+            "has_error": current_node.has_error,
         }
 
         # Add text if requested

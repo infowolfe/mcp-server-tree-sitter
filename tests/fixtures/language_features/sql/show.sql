@@ -1,0 +1,11 @@
+SHOW CREATE TABLE mytable;
+
+SHOW CREATE VIEW myview;
+
+SHOW CREATE SCHEMA myschema;
+
+SHOW CREATE USER einstein;
+
+SHOW ALL;
+
+SHOW TABLES FROM tpch.tiny LIKE 'p%';

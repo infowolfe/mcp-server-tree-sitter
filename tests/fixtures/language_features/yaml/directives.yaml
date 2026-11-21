@@ -1,0 +1,24 @@
+# Directives bind to the following explicit document.
+%YAML 1.2
+# A comment may sit between directives.
+%TAG ! tag:example.com,2000:app/
+%TAG !! tag:yaml.org,2002:
+%TAG !e! tag:example.com,2000:app/
+# yaml-language-server-disable Unknown directive
+%RESERVED one two
+--- # document start
+local: ! bar
+secondary: !!str bar
+named: !!int 1
+verbatim: !<tag:yaml.org,2002:str> bar
+nonspecific: ! bar
+...
+# A reserved directive with no parameter.
+# yaml-language-server-disable Unknown directive
+%BARE
+---
+next: 1
+...
+# An explicit document with no body.
+---
+...

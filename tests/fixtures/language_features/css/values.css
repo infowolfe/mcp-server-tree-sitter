@@ -1,0 +1,56 @@
+a {
+  color: red !important;
+  color: red, blue !important;
+  margin: 1px 2px, 3px;
+  font-family: Arial, sans-serif;
+  font: 1px/1.2 Arial;
+  color: #fff;
+  color: #ffff;
+  color: #ffffff;
+  color: #ffffffff;
+  color: #FFF;
+  color: #abc;
+  color: #abcd;
+  content: "hello\n";
+  content: 'hello';
+  content: "\41 BC";
+  content: "\n";
+  content: "say \"hi\"";
+  width: +10px;
+  margin: -2%;
+  z-index: 0;
+  order: +10;
+  top: -2;
+  flex-basis: 50%;
+  width: 10vmax;
+  width: 1.5em;
+  opacity: .5;
+  line-height: 1e2;
+  letter-spacing: 1.5e-2;
+  opacity: 1E-2;
+  opacity: +1.2;
+  margin: -.5%;
+  opacity: 1.0;
+  width: .5rem;
+  transition-duration: 1e3ms;
+  color: rgb(1, 2, 3);
+  background-image: url("x");
+  color: var(--brand);
+  content: none();
+  width: calc(1px + 2px);
+  width: 1px + 2px;
+  height: 10 - 2;
+  flex-grow: 2 * 3;
+  zoom: 100% / 2;
+  width: 1 + 2;
+  width: 1 - 2;
+  width: 1 * 2;
+  width: 1 / 2;
+  width: (1px + 2px);
+  width: (1 + 2) * 3;
+  color: /* swatch */ red;
+}
+
+div {
+  color: red
+}

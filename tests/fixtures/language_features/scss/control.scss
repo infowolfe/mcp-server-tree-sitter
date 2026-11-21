@@ -1,0 +1,38 @@
+@mixin greet($name: "name") {
+  color: $name;
+}
+@include greet($name: "name") {
+  color: red;
+}
+@include greet;
+@function greet($name: "name") {
+  @return $name;
+}
+@if $name == 1 {
+  color: red;
+} @else if $name > 2 {
+  color: blue;
+} @else {
+  color: green;
+}
+@each $key, $value in (1, 2) {
+  color: $value;
+}
+@for $i from 1 through 3 {
+  width: $i;
+}
+@while true {
+  color: red;
+}
+@at-root red {
+  color: red;
+}
+@extend .other;
+%placeholder {
+  color: red;
+}
+.parent {
+  @at-root red {
+    color: red;
+  }
+}

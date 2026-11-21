@@ -1,0 +1,17 @@
+// line comment with text
+//
+/* block comment */
+/**/
+/*
+ * multiline block
+ * with a star
+ */
+{
+  /* before key */ "key" /* before colon */ : /* before value */ 1 /* after value */
+}
+[
+  /* item */ true /* between */ , false
+]
+{}
+[]
+null

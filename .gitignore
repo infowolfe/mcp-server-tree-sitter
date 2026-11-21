@@ -175,5 +175,7 @@ cython_debug/
 
 # etc.
 results/
-diagnostic_results/
 *.json
+!tests/fixtures/languages/app.json
+!tests/fixtures/language_features/json/*.json
+!tests/fixtures/parse_failures/json/*.json

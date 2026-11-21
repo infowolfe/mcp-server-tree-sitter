@@ -1,0 +1,106 @@
+-- Grammar forms absent from the upstream corpus.
+-- Dialects here are the ones this grammar names: PostgreSQL, MySQL, SQLite, Hive.
+
+-- PostgreSQL set operation and quantified comparison
+SELECT 1 EXCEPT SELECT 2;
+SELECT SOME 1;
+
+-- Window frames: GROUPS, EXCLUDE TIES, EXCLUDE NO OTHERS
+SELECT count(*) OVER (GROUPS UNBOUNDED PRECEDING EXCLUDE TIES);
+SELECT count(*) OVER (ROWS UNBOUNDED PRECEDING EXCLUDE NO OTHERS);
+
+-- Types the corpus never spelled out, plus a foreign-key NO ACTION
+CREATE TABLE type_gaps (
+  a SMALLINT,
+  b OID,
+  c REGCLASS,
+  d REGNAMESPACE,
+  e REGPROC,
+  f REGTYPE,
+  g INT REFERENCES other_table (id) ON DELETE NO ACTION
+);
+
+-- Hive STORED AS formats, WITHOUT OIDS, TBLPROPERTIES, UNCACHED location
+CREATE TABLE stored_sequence (a INT) STORED AS SEQUENCEFILE;
+CREATE TABLE stored_text (a INT) STORED AS TEXTFILE;
+CREATE TABLE stored_rc (a INT) STORED AS RCFILE;
+CREATE TABLE stored_orc (a INT) STORED AS ORC;
+CREATE TABLE stored_avro (a INT) STORED AS AVRO;
+CREATE TABLE stored_json (a INT) STORED AS JSONFILE;
+CREATE TABLE without_oids (a INT) WITHOUT OIDS;
+CREATE TABLE with_tblproperties (a INT) TBLPROPERTIES ('format' = 'orc');
+CREATE TABLE cached_uncached (a INT) LOCATION 's3://bucket/path' CACHED IN 'pool' UNCACHED;
+
+-- PostgreSQL index access methods
+CREATE INDEX idx_btree ON t USING BTREE (a);
+CREATE INDEX idx_gist ON t USING GIST (a);
+CREATE INDEX idx_spgist ON t USING SPGIST (a);
+CREATE INDEX idx_gin ON t USING GIN (a);
+CREATE INDEX idx_brin ON t USING BRIN (a);
+
+-- Sequence ownership and logged-ness
+CREATE SEQUENCE seq_none OWNED BY NONE;
+ALTER SEQUENCE seq_none SET LOGGED;
+ALTER SEQUENCE seq_none OWNED BY NONE;
+
+-- Role option
+CREATE ROLE encrypted_role WITH ENCRYPTED PASSWORD 'secret';
+
+-- Triggers: INSTEAD OF, REFERENCING, FOLLOWS, PRECEDES, deferrable
+CREATE TRIGGER trig_instead INSTEAD OF INSERT ON t
+  REFERENCING OLD TABLE AS old_rows
+  FOR EACH STATEMENT FOLLOWS other_trigger
+  EXECUTE FUNCTION notify();
+
+CREATE TRIGGER trig_precedes AFTER INSERT ON t
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW PRECEDES other_trigger
+  EXECUTE PROCEDURE audit();
+
+CREATE CONSTRAINT TRIGGER trig_immediate AFTER UPDATE ON t
+  NOT DEFERRABLE INITIALLY IMMEDIATE
+  EXECUTE FUNCTION check_row();
+
+CREATE TRIGGER trig_new AFTER DELETE ON t
+  REFERENCING NEW TABLE AS new_rows
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION notify();
+
+-- Function argument modes, volatility, safety, support
+CREATE FUNCTION gap_fn(INOUT a INT, VARIADIC b INT) RETURNS SETOF INT
+  STABLE
+  SECURITY INVOKER
+  PARALLEL UNSAFE
+  CALLED ON NULL INPUT
+  SUPPORT 'gap_fn_support'
+  AS 'select 1';
+
+-- COPY FROM PROGRAM with force/encoding options (no commas; the grammar repeats options)
+COPY copied (a) FROM PROGRAM 'cat' WITH (
+  ENCODING 'UTF8'
+  FORCE_NULL (a)
+  FORCE_NOT_NULL (a)
+  FORCE_QUOTE (a)
+);
+
+-- RENAME ... WAIT produces the timeout field
+RENAME TABLE renamed WAIT 5 TO renamed_new;
+
+-- SET STATISTICS only exposes its field when the integer has a sign.
+-- SET COMPRESSION parses, but compression_method is field()'d onto the hidden
+-- terminal _identifier, so the field is not a child. Kept because the form is legal.
+ALTER TABLE altered ALTER COLUMN measured SET STATISTICS +100;
+ALTER TABLE altered ALTER COLUMN packed SET COMPRESSION lz4;
+
+-- Session and transaction characteristics
+SET CONSTRAINTS ALL DEFERRED;
+SET CONSTRAINTS ALL IMMEDIATE;
+SET TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE DEFERRABLE;
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY NOT DEFERRABLE;
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ WRITE DEFERRABLE;
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED READ ONLY DEFERRABLE;
+SET TRANSACTION SNAPSHOT ISOLATION LEVEL SERIALIZABLE READ WRITE DEFERRABLE;
+SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE DEFERRABLE;
+SET NAMES 'utf8';
+SET ROLE NONE;
+SET SESSION AUTHORIZATION DEFAULT;

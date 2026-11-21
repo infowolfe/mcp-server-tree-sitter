@@ -1,0 +1,21 @@
+/* block comment */
+
+div {
+  & .child {
+    color: red;
+  }
+
+  &:hover {
+  }
+
+  & > span {
+  }
+
+  @media screen {
+    color: red;
+  }
+}
+
+div {
+  color: red;
+}

@@ -1,0 +1,4 @@
+CompileFlags:
+  Add: [-fblocks, -fobjc-runtime=macosx, -Wno-everything]
+Diagnostics:
+  Suppress: "*"

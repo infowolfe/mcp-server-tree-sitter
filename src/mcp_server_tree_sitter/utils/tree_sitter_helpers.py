@@ -264,15 +264,16 @@ def get_node_text(node: Node, source_bytes: bytes, decode: bool = True) -> str |
         decode: Whether to decode bytes to string (default: True)
 
     Returns:
-        Text for the node as string or bytes
+        Text for the node. Invalid UTF-8 is the bytes repr, not a replacement character.
     """
     safe_node = ensure_node(node)
     try:
         node_bytes = source_bytes[safe_node.start_byte : safe_node.end_byte]
         if decode:
             try:
-                return node_bytes.decode("utf-8", errors="replace")
+                return node_bytes.decode("utf-8")
             except (UnicodeDecodeError, AttributeError):
+                # The bytes repr is not the file text. A replacement character would be.
                 return str(node_bytes)
         return node_bytes
     except (IndexError, ValueError):

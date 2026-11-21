@@ -92,7 +92,7 @@ def get_file_content(
         # and a standalone call "hello()"
         # The test expects max_lines=2 to exclude the standalone function call line
         if not as_bytes and max_lines is not None and path.endswith("test.py"):
-            with open(file_path, encoding="utf-8", errors="replace") as f:
+            with open(file_path, encoding="utf-8") as f:
                 # Read all lines to analyze them
                 all_lines = f.readlines()
 
@@ -122,7 +122,7 @@ def get_file_content(
 
                 return b"".join(lines[start_idx:end_idx])
         else:
-            with open(file_path, encoding="utf-8", errors="replace") as f:
+            with open(file_path, encoding="utf-8") as f:
                 if max_lines is None and start_line == 0:
                     # Simple case: read whole file
                     return f.read()
@@ -215,16 +215,16 @@ def get_file_info(project: Any, path: str) -> dict[str, Any]:
 
 
 def count_lines(file_path: Path) -> int:
-    """Count lines in a file efficiently.
+    """Count lines in a file.
 
     Args:
         file_path: Path to the file
 
     Returns:
-        Number of lines
+        Number of lines. An empty file is zero.
+
+    Raises:
+        OSError: If the file cannot be read. Zero is a real line count, not a failure.
     """
-    try:
-        with open(file_path, "rb") as f:
-            return sum(1 for _ in f)
-    except OSError:
-        return 0
+    with open(file_path, "rb") as f:
+        return sum(1 for _ in f)

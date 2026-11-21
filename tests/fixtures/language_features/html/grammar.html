@@ -1,0 +1,77 @@
+<!-- Mismatched end tags inside an open element are erroneous_end_tag. -->
+<div>mismatched </span> close</div>
+<ul>
+  <li>one</li>
+  </li>
+</ul>
+<html>
+  <body>
+    </div>
+  </body>
+</html>
+<a><b></c></b></a>
+<table>
+  <tr>
+    <td>cell</td>
+    </td>
+  </tr>
+</table>
+<section><p>hi</span></section>
+<div><p>hi<div>x</div></p></div>
+<div></span></span></div>
+
+<!-- Omitted end tags: the scanner emits a hidden implicit end, not an error node. -->
+<ul>
+  <li>One
+  <li>Two
+</ul>
+<dl>
+  <dt>Coffee
+  <dt>Cafe
+  <dd>Black hot drink
+  <dt>Milk
+  <dd>White cold drink
+</dl>
+<p>One
+<div>Two</div>
+<p>Three
+<p>Four
+<h1>Five</h1>
+<ruby>東<rb>京<rt>とう<rt>きょう</ruby>
+<table>
+  <colgroup>
+    <col style="background-color: #0f0">
+    <col span="2">
+  <tr>
+    <th>Lime</th>
+  </tr>
+</table>
+<table>
+  <tr>
+    <th>One
+    <th>Two
+  <tr>
+    <td>Three
+    <td>Four
+</table>
+<select>
+  <optgroup label=a>
+    <option>one</option>
+  <optgroup label=b>
+    <option>two</option>
+</select>
+<!doctype html><html><head>
+<html><body><p>hi</p>
+
+<!-- A comment is an extra, so it can sit between attributes. -->
+<div
+  id=inside
+  <!-- comment between attributes -->
+  hidden
+>labelled</div>
+
+<!-- Raw-text end tags are matched case-insensitively. -->
+<script>
+</SCRIPT>
+<style>
+</STYLE>

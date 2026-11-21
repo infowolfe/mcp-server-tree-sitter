@@ -1,0 +1,2 @@
+@interface Greeter
+- (void)greet;

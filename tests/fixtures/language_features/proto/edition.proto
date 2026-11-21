@@ -1,0 +1,11 @@
+/* Editions replace the syntax statement. The year is a string. */
+edition = "2024";
+
+import public "shared.proto";
+package demo.edition;
+
+option features.field_presence = EXPLICIT;
+
+export message EditionMessage {
+  string name = 1;
+}

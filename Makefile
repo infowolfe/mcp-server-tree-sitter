@@ -41,14 +41,13 @@ install-global:
 
 # Pre-commit preparation
 .PHONY: prepare
-prepare: clean format lint test-ci ensure-diagnostic-dir verify
+prepare: clean format lint test-ci verify
 
 # CI-like test target that better simulates CI environment
 .PHONY: test-ci
 test-ci:
 	# Use CI=true to help tests detect when they're in a CI-like environment
 	CI=true $(MAKE) test-with-args
-	CI=true $(UV) run pytest tests/test_diagnostics/ -v
 
 # Testing targets
 .PHONY: test
@@ -61,14 +60,6 @@ test:
 test-with-args:
 	$(UV) run pytest tests -- tests
 
-.PHONY: test-diagnostics
-test-diagnostics: ensure-diagnostic-dir
-	$(UV) run pytest tests/test_diagnostics/ -v
-
-.PHONY: test-diagnostics-ci
-test-diagnostics-ci: ensure-diagnostic-dir
-	$(UV) run pytest tests/test_diagnostics/ -v || echo "Diagnostic tests completed with issues - see diagnostic_results directory"
-
 .PHONY: test-coverage
 test-coverage:
 	$(UV) run pytest --cov=$(PACKAGE) --cov-report=term --cov-report=html
@@ -79,19 +70,15 @@ test-matrix:
 	@echo "Running tests with $(INSTALL_METHOD) installation method"
 ifeq ($(INSTALL_METHOD),uv)
 	$(MAKE) install-dev
-	$(MAKE) test-all
+	$(MAKE) test
 else ifeq ($(INSTALL_METHOD),uvx)
 	$(MAKE) install-global
-	$(MAKE) test-all
+	$(MAKE) test
 else
 	@echo "Unknown installation method: $(INSTALL_METHOD)"
 	@echo "Supported methods: uv, uvx"
 	@exit 1
 endif
-
-# Unified test target
-.PHONY: test-all
-test-all: test test-diagnostics
 
 # Verification targets
 .PHONY: verify
@@ -135,21 +122,13 @@ format:
 # Cleaning targets
 .PHONY: clean
 clean:
-	rm -rf build/ dist/ *.egg-info/ .pytest_cache/ htmlcov/ .coverage .ruff_cache diagnostic_results .verify_venv
+	rm -rf build/ dist/ *.egg-info/ .pytest_cache/ htmlcov/ .coverage .ruff_cache .verify_venv
 	# Use rmdir with -p to handle non-empty directories more gracefully
 	find .mypy_cache -type d -exec rmdir -p {} \; 2>/dev/null || true
 	rm -rf .mypy_cache 2>/dev/null || true
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	rm -f tests/issue_tests/*.json 2>/dev/null || true
 	rm -f tests/issue_tests/results/*.json 2>/dev/null || true
-
-# Diagnostic directory handling
-.PHONY: ensure-diagnostic-dir
-ensure-diagnostic-dir:
-	@mkdir -p diagnostic_results
-	@if [ -z "$$(ls -A diagnostic_results 2>/dev/null)" ]; then \
-		echo '{"info": "No diagnostic results generated"}' > diagnostic_results/placeholder.json; \
-	fi
 
 # Building and packaging
 .PHONY: build
@@ -158,7 +137,7 @@ build:
 
 # Release targets
 .PHONY: pre-release
-pre-release: clean lint test-all build verify
+pre-release: clean lint test build verify
 
 .PHONY: release-local
 release-local: pre-release
@@ -172,7 +151,7 @@ publish:
 
 # CI integration
 .PHONY: ci
-ci: clean install-dev lint test-all build verify
+ci: clean install-dev lint test build verify
 
 # Run the server
 # ARGS can be passed like: make run ARGS="--help"
@@ -205,19 +184,15 @@ show-help:
 	@echo "  install-all           : Install with all dependencies"
 	@echo "  install-global        : Install the package globally (system-wide)"
 	@echo "  prepare               : Run pre-commit checks (format, lint, test, verify)"
-	@echo "  test                  : Run normal tests"
+	@echo "  test                  : Run the test suite"
 	@echo "  test-with-args         : Run tests with extra arguments to catch CLI parsing issues"
 	@echo "  test-ci                : Run tests in a CI-like environment (catches more issues)"
-	@echo "  test-diagnostics      : Run pytest-based diagnostic tests"
-	@echo "  test-diagnostics-ci   : Run diagnostic tests in CI mode (won't fail the build)"
 	@echo "  test-coverage         : Run tests with coverage report"
 	@echo "  test-matrix           : Run tests with different installation methods (set INSTALL_METHOD=uv|uvx)"
-	@echo "  test-all              : Run both normal tests and diagnostic tests"
 	@echo "  verify                : Verify the built package works correctly"
 	@echo "  verify-wheel          : Verify the built wheel by installing and running a basic check"
 	@echo "  verify-global         : Verify global installation (similar to CI verify-uvx job)"
 	@echo "  clean                 : Clean build artifacts and test results"
-	@echo "  ensure-diagnostic-dir : Create diagnostic results directory if it doesn't exist"
 	@echo "  lint                  : Run linting checks"
 	@echo "  format                : Format code using ruff"
 	@echo "  build                 : Build distribution packages"

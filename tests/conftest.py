@@ -13,9 +13,6 @@ _CONTENT_CACHE_DIR = tempfile.mkdtemp(prefix="mcp-ts-content-cache-")
 os.environ["MCP_TS_CACHE_DIR"] = _CONTENT_CACHE_DIR
 atexit.register(shutil.rmtree, _CONTENT_CACHE_DIR, True)
 
-# Import and register the diagnostic plugin
-pytest_plugins = ["mcp_server_tree_sitter.testing.pytest_diagnostic"]
-
 
 @pytest.fixture(autouse=True)
 def reset_project_registry():

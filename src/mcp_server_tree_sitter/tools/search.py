@@ -38,6 +38,12 @@ def search_text(
     Returns:
         List of matches with file, line number, and text
     """
+    # An empty pattern is a substring of every line. Reject it instead of
+    # reporting the whole project. A blank pattern is not empty: it matches
+    # only lines that actually contain that whitespace.
+    if pattern == "":
+        raise ValueError("Search pattern must not be empty")
+
     root = project.root_path
 
     results: list[dict[str, Any]] = []
@@ -67,7 +73,7 @@ def search_text(
         try:
             validate_file_access(file_path, root)
 
-            with open(file_path, encoding="utf-8", errors="replace") as f:
+            with open(file_path, encoding="utf-8") as f:
                 lines = f.readlines()
 
             for i, line in enumerate(lines, 1):
@@ -78,13 +84,11 @@ def search_text(
                     match_result = pattern_obj.search(line)
                     match = bool(match_result)
                 elif case_sensitive:
-                    # Simple case-sensitive search - check both original and stripped versions
-                    match = pattern in line or pattern.strip() in line.strip()
+                    # Match the pattern as given. Stripping it makes " foo " hit
+                    # foobar, and a whitespace pattern hit every line.
+                    match = pattern in line
                 else:
-                    # Simple case-insensitive search - check both original and stripped versions
-                    line_lower = line.lower()
-                    pattern_lower = pattern.lower()
-                    match = pattern_lower in line_lower or pattern_lower.strip() in line_lower.strip()
+                    match = pattern.lower() in line.lower()
 
                 if match:
                     # Calculate context lines
@@ -113,7 +117,7 @@ def search_text(
 
                     if len(file_results) >= max_results:
                         break
-        except Exception:
+        except (SecurityError, OSError, UnicodeDecodeError):
             logger.debug("Skipping unreadable file %s", file_path, exc_info=True)
 
         return file_results
@@ -309,21 +313,25 @@ def _files_for_language(root: Any, language_registry: Any, language: str) -> lis
     return files
 
 
-def _extract_ast_fingerprint(node: Any, source_bytes: bytes) -> set[str | tuple[str, str]]:
+def _extract_ast_fingerprint(node: Any, source_bytes: bytes) -> set[str | tuple[str, str | bytes]]:
     """Extract a structural fingerprint from an AST node.
 
     The fingerprint is a set of (node_type, text) pairs for leaf nodes
     and node_type strings for interior nodes. This captures both the
-    structure and the identifiers used in the code.
+    structure and the identifiers used in the code. A leaf that is not
+    valid UTF-8 keeps its raw bytes, so it cannot match a replacement character.
     """
-    fingerprint: set[str | tuple[str, str]] = set()
+    fingerprint: set[str | tuple[str, str | bytes]] = set()
     stack = [node]
     while stack:
         n = stack.pop()
         if n.child_count == 0:
             # Leaf node — include type and text
-            text = source_bytes[n.start_byte : n.end_byte].decode("utf-8", errors="replace")
-            fingerprint.add((n.type, text))
+            raw = source_bytes[n.start_byte : n.end_byte]
+            try:
+                fingerprint.add((n.type, raw.decode("utf-8")))
+            except UnicodeDecodeError:
+                fingerprint.add((n.type, raw))
         else:
             # Interior node — include type
             fingerprint.add(n.type)
@@ -435,18 +443,23 @@ def find_similar_code(
                 similarity = intersection / len(snippet_fp) if snippet_fp else 0.0
 
                 if similarity >= threshold:
-                    block_text = source_bytes[block.start_byte : block.end_byte].decode("utf-8", errors="replace")
-                    results.append(
-                        {
-                            "file": rel_path,
-                            "start": {"row": block.start_point[0], "column": block.start_point[1]},
-                            "end": {"row": block.end_point[0], "column": block.end_point[1]},
-                            "similarity": round(similarity, 3),
-                            "node_type": block.type,
-                            "text": block_text[:500],
-                        }
-                    )
-        except (SecurityError, Exception):
+                    raw = source_bytes[block.start_byte : block.end_byte]
+                    try:
+                        shown = raw.decode("utf-8")
+                    except UnicodeDecodeError:
+                        shown = None
+                    row = {
+                        "file": rel_path,
+                        "start": {"row": block.start_point[0], "column": block.start_point[1]},
+                        "end": {"row": block.end_point[0], "column": block.end_point[1]},
+                        "similarity": round(similarity, 3),
+                        "node_type": block.type,
+                        "text": None if shown is None else shown[:500],
+                    }
+                    if shown is None:
+                        row["text_error"] = "invalid-utf-8"
+                    results.append(row)
+        except SecurityError:
             logger.debug("Skipping %s during similarity search", rel_path, exc_info=True)
             continue
 

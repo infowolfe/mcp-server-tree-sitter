@@ -14,7 +14,6 @@ fi
 EXCLUDE_DIRS=(
     ".venv"
     ".git"
-    "./diagnostic_results"
     "./.pytest_cache"
     "./.ruff_cache"
     "./.mypy_cache"

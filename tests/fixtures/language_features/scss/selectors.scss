@@ -1,0 +1,35 @@
+a > b + c ~ d e, *, #id, .btn, svg|rect, %ph, & {
+  color: red;
+}
+a:hover::before {
+  color: red;
+}
+a:not(.b, #c) {
+  color: red;
+}
+a:nth-child(2n+1 of b) {
+  color: red;
+}
+:has(b > a) {
+  color: red;
+}
+a[href="x"][lang|="en"][title~="y"][class*="z"][id$="1"][data^="v"] {
+  color: red;
+}
+[*|attr] {
+  color: red;
+}
+a::slotted(.b) {
+  color: red;
+}
+.foo#{bar} {
+  color: red;
+}
+#{tag}name {
+  color: red;
+}
+.parent {
+  & > .child {
+    color: red;
+  }
+}
