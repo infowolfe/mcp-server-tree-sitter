@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from ..exceptions import FileAccessError, ProjectError
+from ..utils.files import iter_files
 from ..utils.security import validate_file_access
 
 logger = logging.getLogger(__name__)
@@ -29,27 +30,23 @@ def list_project_files(
     """
     root = project.root_path
     pattern = (pattern or "**/*").removeprefix("/")
-    files = []
+    # An empty list used to mean "no filter" because it is false. Keep that.
+    extensions = [ext.lower() for ext in filter_extensions] if filter_extensions else None
 
-    # Convert extensions to lowercase for case-insensitive matching
-    if filter_extensions:
-        filter_extensions = [ext.lower() for ext in filter_extensions]
+    from ..api import get_config
 
-    for path in root.glob(pattern):
-        if not path.is_file():
-            continue
-
-        rel_path = path.relative_to(root)
-        # A positive depth keeps every match up to that depth. Depth 0 is the root.
-        # Rewriting ** to exactly that many */ segments dropped the shallower files,
-        # and iterdir at depth 0 ignored the glob.
-        if max_depth is not None and len(rel_path.parts) - 1 > max_depth:
-            continue
-        if filter_extensions and path.suffix.lower()[1:] not in filter_extensions:
-            continue
-
-        files.append(str(rel_path))
-
+    config = get_config()
+    files = [
+        str(path.relative_to(root))
+        for path in iter_files(
+            root,
+            patterns=[pattern],
+            max_depth=max_depth,
+            extensions=extensions,
+            excluded_dirs=config.security.excluded_dirs,
+            gitignore=config.security.respect_gitignore,
+        )
+    ]
     return sorted(files)
 
 

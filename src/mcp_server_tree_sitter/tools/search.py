@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ..exceptions import QueryError, SecurityError
+from ..utils.files import iter_files
 from ..utils.security import validate_file_access
 from ..utils.tree_sitter_helpers import parse_source
 
@@ -67,7 +68,6 @@ def search_text(
 
     file_pattern = file_pattern or "**/*"
 
-    # Process files in parallel
     def process_file(file_path: Path) -> list[dict[str, Any]]:
         file_results = []
         try:
@@ -122,8 +122,19 @@ def search_text(
 
         return file_results
 
-    # Collect files to process
-    files_to_process = [path for path in root.glob(file_pattern) if path.is_file()]
+    from ..api import get_config
+
+    config = get_config()
+    files_to_process = list(
+        iter_files(
+            root,
+            patterns=[file_pattern],
+            max_depth=None,
+            extensions=None,
+            excluded_dirs=config.security.excluded_dirs,
+            gitignore=config.security.respect_gitignore,
+        )
+    )
 
     # Process files in parallel
     with concurrent.futures.ThreadPoolExecutor() as executor:
@@ -293,24 +304,25 @@ def _files_for_language(root: Any, language_registry: Any, language: str) -> lis
     suffixes = language_registry.extensions_for_language(language)
     if not suffixes:
         raise QueryError(f"No file extensions found for language {language}")
-    seen: set[str] = set()
-    files: list[str] = []
-    for ext in suffixes:
-        patterns = [f"**/*.{ext}"]
-        if "." in ext:
-            patterns.append(f"**/{ext}")
-        for pattern in patterns:
-            for path in root.glob(pattern):
-                if not path.is_file():
-                    continue
-                rel = str(path.relative_to(root))
-                if rel in seen:
-                    continue
-                if language_registry.language_for_file(rel) != language:
-                    continue
-                seen.add(rel)
-                files.append(rel)
-    return files
+    patterns = [f"**/*.{ext}" for ext in suffixes]
+    patterns.extend(f"**/{ext}" for ext in suffixes if "." in ext)
+
+    from ..api import get_config
+
+    config = get_config()
+    discovered = iter_files(
+        root,
+        patterns=patterns,
+        max_depth=None,
+        extensions=None,
+        excluded_dirs=config.security.excluded_dirs,
+        gitignore=config.security.respect_gitignore,
+    )
+    return [
+        rel
+        for path in discovered
+        if language_registry.language_for_file(rel := str(path.relative_to(root))) == language
+    ]
 
 
 def _extract_ast_fingerprint(node: Any, source_bytes: bytes) -> set[str | tuple[str, str | bytes]]:

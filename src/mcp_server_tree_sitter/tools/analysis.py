@@ -10,6 +10,7 @@ from ..exceptions import SecurityError
 from ..language.query_templates import get_query_template
 from ..utils.context import MCPContext
 from ..utils.file_io import get_comment_prefix
+from ..utils.files import iter_files
 from ..utils.security import validate_file_access
 from ..utils.tree_sitter_helpers import (
     create_parser,
@@ -462,15 +463,14 @@ async def analyze_project_structure(
     dir_counts: Counter[str] = Counter()
     file_counts: Counter[str] = Counter()
 
+    from ..api import get_config
+
+    config = get_config()
     for current_dir, dirs, files in os.walk(root):
         relative = Path(current_dir).relative_to(root)
         rel_dir = "" if relative == Path(".") else str(relative)
 
-        # Skip hidden directories and common excludes
-        # Get config from dependency injection
-        from ..api import get_config
-
-        config = get_config()
+        # Skip hidden directories and common excludes. Config is read once, above the walk.
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in config.security.excluded_dirs]
 
         # Count directories
@@ -497,19 +497,17 @@ async def analyze_project_structure(
             if not extensions:
                 continue
 
-            # Find sample files
             sample_files = []
-            for ext in extensions:
-                # Look for files with this extension
-                pattern = f"**/*.{ext}"
-                for path in root.glob(pattern):
-                    if path.is_file():
-                        rel_path = str(path.relative_to(root))
-                        sample_files.append(rel_path)
-
-                        if len(sample_files) >= scan_depth:
-                            break
-
+            patterns = [f"**/*.{ext}" for ext in extensions]
+            for path in iter_files(
+                root,
+                patterns=patterns,
+                max_depth=None,
+                extensions=None,
+                excluded_dirs=config.security.excluded_dirs,
+                gitignore=config.security.respect_gitignore,
+            ):
+                sample_files.append(str(path.relative_to(root)))
                 if len(sample_files) >= scan_depth:
                     break
 

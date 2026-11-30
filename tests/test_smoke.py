@@ -408,7 +408,8 @@ def _require_compact_captures(items: list[object], detail: str) -> None:
 
 def _require_secret_scope(hits: list[object], detail: str) -> None:
     blob = json.dumps(hits)
-    if "secret-in-project" not in blob or "secret-sibling" in blob or "foobar" in blob:
+    leaked = "secret-in-project" not in blob or "secret-sibling" in blob or "foobar" in blob or "projbar" in blob
+    if leaked:
         _fail(f"find_text leaked a sibling or missed the project secret: {hits!r}", detail)
 
 
@@ -598,9 +599,16 @@ async def _stdio_scope_and_errors(session: ClientSession, errlog: TextIO) -> Non
 
     result = await session.call_tool(
         "find_text",
+        {"project": "smoke_test", "pattern": "secret", "file_pattern": "**/*"},
+    )
+    _require_secret_scope(_payloads(result, "find_text scope", _stdio_detail(errlog)), _stdio_detail(errlog))
+    result = await session.call_tool(
+        "find_text",
         {"project": "smoke_test", "pattern": "secret", "file_pattern": "../*/*"},
     )
-    _require_secret_scope(_payloads(result, "find_text", _stdio_detail(errlog)), _stdio_detail(errlog))
+    escaped = _payloads(result, "find_text parent", _stdio_detail(errlog))
+    if escaped:
+        _fail(f"find_text ../*/* returned a payload: {escaped!r}", _stdio_detail(errlog))
 
     result = await session.call_tool("get_file", {"project": "smoke_test", "path": "bad.bin"})
     error_text = _require_error(result, "get_file bad.bin", _stdio_detail(errlog))
@@ -732,3 +740,320 @@ async def test_tcp_client_yaml_env_and_flag() -> None:
         extra_args=["--port", str(flag_port)],
         service_port=None,
     )
+
+
+_GREET = "def greet(name):\n    return name\n"
+
+
+def _discovery_env(*, respect_gitignore: bool) -> dict[str, str]:
+    """Drop inherited security overrides, then optionally turn gitignore off."""
+    env = _protocol_env()
+    for key in [key for key in env if key.startswith("MCP_TS_SECURITY_")]:
+        del env[key]
+    if not respect_gitignore:
+        env["MCP_TS_SECURITY_RESPECT_GITIGNORE"] = "false"
+    return env
+
+
+def _write_discovery_project(parent: Path) -> tuple[Path, Path, bool]:
+    """Build the discovery tree. Return the project, linkproj, and the read result.
+
+    The other stdio project keeps root scripts (``complexity.py``, ``deps.py``,
+    ``alpha.py``) that a ``*.py`` listing must not see, so this tree is separate.
+    """
+    project = parent / "foo"
+    project.mkdir()
+    (project / "app.py").write_text(_GREET + 'KEPT_TOKEN = "kept-token"\n', encoding="utf-8")
+    (project / "pkg" / "sub").mkdir(parents=True)
+    (project / "pkg" / "nested.py").write_text("value = 1\n", encoding="utf-8")
+    (project / "pkg" / "sub" / "deep.py").write_text("value = 2\n", encoding="utf-8")
+    (project / ".venv").mkdir()
+    (project / ".venv" / "hidden.py").write_text(_GREET + 'EXCLUDED_TOKEN = "excluded-token"\n', encoding="utf-8")
+    (project / "node_modules" / "pkg").mkdir(parents=True)
+    (project / "node_modules" / "pkg" / "index.js").write_text('const token = "node-token";\n', encoding="utf-8")
+    (project / ".git").mkdir()
+    (project / ".git" / "only.go").write_text("package only\n", encoding="utf-8")
+    (project / ".github" / "workflows").mkdir(parents=True)
+    (project / ".github" / "workflows" / "ci.yml").write_text("name: visible-token\n", encoding="utf-8")
+    (project / ".gitignore").write_text("ignored/\n*.log\n!notes/important.log\nbuild/\n", encoding="utf-8")
+    (project / "ignored").mkdir()
+    (project / "ignored" / "skip.py").write_text(_GREET + 'IGNORED_TOKEN = "ignored-token"\n', encoding="utf-8")
+    (project / "build").mkdir()
+    (project / "build" / "nope.py").write_text(_GREET + 'BUILD_TOKEN = "build-token"\n', encoding="utf-8")
+    (project / "build" / ".gitignore").write_text("!nope.py\n", encoding="utf-8")
+    (project / "notes").mkdir()
+    (project / "notes" / "debug.log").write_text("debug\n", encoding="utf-8")
+    (project / "notes" / "important.log").write_text("important\n", encoding="utf-8")
+    (project / "notes" / ".gitignore").write_text("!debug.log\n", encoding="utf-8")
+    (project / "other").mkdir()
+    (project / "other" / "debug.log").write_text("other\n", encoding="utf-8")
+    (project / "quiet").mkdir()
+    (project / "quiet" / "keep.py").write_text("value = 3\n", encoding="utf-8")
+    quiet_ignore = project / "quiet" / ".gitignore"
+    quiet_ignore.write_text("keep.py\n", encoding="utf-8")
+    os.chmod(quiet_ignore, 0)
+    try:
+        quiet_ignore.read_text(encoding="utf-8")
+    except OSError:
+        unreadable = True
+    else:
+        unreadable = False
+    outside = parent / "outside"
+    outside.mkdir()
+    (outside / "r.py").write_text(_GREET, encoding="utf-8")
+    (project / "link").symlink_to(outside, target_is_directory=True)
+    (parent / "secret-sibling").write_text("secret-sibling\n", encoding="utf-8")
+    linkproj = parent / "linkproj"
+    linkproj.mkdir()
+    (linkproj / "app.py").write_text(_GREET, encoding="utf-8")
+    ignore_target = parent / "outside-ignore"
+    ignore_target.write_text("app.py\n", encoding="utf-8")
+    (linkproj / ".gitignore").symlink_to(ignore_target)
+    return project, linkproj, unreadable
+
+
+def _require_lines(files: list[str], expected: list[str], label: str, detail: str) -> None:
+    if files != expected:
+        _fail(f"{label} was {files!r}, not {expected!r}", detail)
+
+
+def _require_membership(
+    files: list[str],
+    *,
+    present: set[str],
+    absent: set[str],
+    label: str,
+    detail: str,
+) -> None:
+    got = set(files)
+    missing = sorted(present - got)
+    leaked = sorted(absent & got)
+    if missing or leaked:
+        _fail(f"{label} missing {missing!r} leaked {leaked!r}: {files!r}", detail)
+
+
+def _string_list(result: object, label: str, detail: str) -> list[str]:
+    values = _payloads(result, label, detail)
+    if any(not isinstance(item, str) for item in values):
+        _fail(f"{label} was not a list of paths: {values!r}", detail)
+    return [item for item in values if isinstance(item, str)]
+
+
+def _hit_files(items: list[object], label: str, detail: str) -> set[str]:
+    files: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("file"), str):
+            _fail(f"{label} row had no file: {items!r}", detail)
+        files.add(item["file"])
+    return files
+
+
+async def _listed(
+    session: ClientSession,
+    project: str,
+    detail: str,
+    label: str,
+    arguments: dict[str, object],
+) -> list[str]:
+    result = await session.call_tool("list_files", {"project": project, **arguments})
+    return _string_list(result, label, detail)
+
+
+async def _assert_discovery(session: ClientSession, linkproj: Path, unreadable: bool, errlog: TextIO) -> None:
+    """Lock the default discovery rules through the client."""
+    detail = _stdio_detail(errlog)
+    result = await session.call_tool(
+        "register_project_tool", {"path": str(linkproj.parent / "foo"), "name": "discovery"}
+    )
+    _require_ok(result, "register discovery", detail)
+    result = await session.call_tool("register_project_tool", {"path": str(linkproj), "name": "linkproj"})
+    _require_ok(result, "register linkproj", detail)
+
+    await _exact(session, "discovery", detail, "*.py", ["app.py"], {})
+    await _exact(session, "discovery", detail, "./*.py", ["app.py"], {})
+    await _exact(session, "discovery", detail, "pkg/*.py", ["pkg/nested.py"], {})
+    await _exact(session, "discovery", detail, "pkg/**/*.py", ["pkg/nested.py", "pkg/sub/deep.py"], {})
+    await _exact(session, "discovery", detail, "pk?/*.py", ["pkg/nested.py"], {})
+    await _exact(session, "discovery", detail, "[p]kg/*.py", ["pkg/nested.py"], {})
+    await _exact(session, "discovery", detail, "*/sub/*.py", ["pkg/sub/deep.py"], {})
+    await _exact(session, "discovery", detail, "**", [], {})
+    await _exact(session, "discovery", detail, "pkg/**", [], {})
+    await _exact(session, "discovery", detail, "./pkg/*.py", ["pkg/nested.py"], {})
+    await _exact(session, "discovery", detail, "pkg//*.py", ["pkg/nested.py"], {})
+    await _exact(session, "discovery", detail, "*.py/", [], {})
+    await _exact(session, "discovery", detail, "/no-such.py", [], {})
+    await _exact(session, "discovery", detail, "link/*.py", [], {})
+    await _exact(session, "linkproj", detail, "*.py", ["app.py"], {})
+
+    bad_component = await _tool_error(
+        session,
+        "list_files",
+        {"project": "discovery", "pattern": "**foo.py"},
+        "list_files **foo.py",
+        detail,
+    )
+    if "can only be an entire path component" not in bad_component:
+        _fail(f"**foo.py failed for another reason: {bad_component}", detail)
+    absolute = await _tool_error(
+        session,
+        "list_files",
+        {"project": "discovery", "pattern": "//etc/passwd"},
+        "list_files //etc/passwd",
+        detail,
+    )
+    if "Non-relative patterns are unsupported" not in absolute:
+        _fail(f"//etc/passwd failed for another reason: {absolute}", detail)
+    absolute_text = await _tool_error(
+        session,
+        "find_text",
+        {"project": "discovery", "pattern": "kept-token", "file_pattern": "/etc/passwd"},
+        "find_text absolute pattern",
+        detail,
+    )
+    if "Non-relative patterns are unsupported" not in absolute_text:
+        _fail(f"absolute find_text failed for another reason: {absolute_text}", detail)
+
+    negative = await _listed(session, "discovery", detail, "max_depth -1", {"pattern": "**/*", "max_depth": -1})
+    _require_lines(negative, [], "list_files max_depth=-1", detail)
+    depth_one = await _listed(session, "discovery", detail, "max_depth 1", {"pattern": "**/*", "max_depth": 1})
+    if "pkg/nested.py" not in depth_one or "pkg/sub/deep.py" in depth_one:
+        _fail(f"list_files max_depth=1 was {depth_one!r}", detail)
+
+    present = {"app.py", ".github/workflows/ci.yml", "notes/important.log", "notes/debug.log"}
+    absent = {
+        "other/debug.log",
+        ".venv/hidden.py",
+        "node_modules/pkg/index.js",
+        ".git/only.go",
+        "ignored/skip.py",
+        "build/nope.py",
+        "link/r.py",
+    }
+    if unreadable:
+        present.add("quiet/keep.py")
+    else:
+        absent.add("quiet/keep.py")
+    everything = await _listed(session, "discovery", detail, "list_files **/*", {"pattern": "**/*"})
+    _require_membership(everything, present=present, absent=absent, label="list_files **/*", detail=detail)
+
+    result = await session.call_tool(
+        "find_text", {"project": "discovery", "pattern": "kept-token", "file_pattern": "**/*"}
+    )
+    kept = _hit_files(_payloads(result, "find_text kept", detail), "find_text kept", detail)
+    if kept != {"app.py"}:
+        _fail(f"find_text kept-token was {kept!r}", detail)
+    for token in ("ignored-token", "build-token"):
+        result = await session.call_tool(
+            "find_text", {"project": "discovery", "pattern": token, "file_pattern": "**/*"}
+        )
+        hits = _payloads(result, f"find_text {token}", detail)
+        if hits:
+            _fail(f"find_text {token} hit a gitignored file: {hits!r}", detail)
+
+    result = await session.call_tool(
+        "run_query",
+        {"project": "discovery", "query": FUNCTION_QUERY, "language": "python"},
+    )
+    queried = _hit_files(_payloads(result, "run_query greet", detail), "run_query greet", detail)
+    if "app.py" not in queried or "ignored/skip.py" in queried or "build/nope.py" in queried:
+        _fail(f"run_query greet was {queried!r}", detail)
+    result = await session.call_tool("find_usage", {"project": "discovery", "symbol": "greet", "language": "python"})
+    usages = _hit_files(_payloads(result, "find_usage greet", detail), "find_usage greet", detail)
+    if "app.py" not in usages or "ignored/skip.py" in usages or "build/nope.py" in usages:
+        _fail(f"find_usage greet was {usages!r}", detail)
+    result = await session.call_tool(
+        "find_similar_code",
+        {"project": "discovery", "snippet": _GREET, "language": "python", "threshold": 0.6},
+    )
+    similar = _hit_files(_payloads(result, "find_similar_code", detail), "find_similar_code", detail)
+    if "app.py" not in similar or "ignored/skip.py" in similar or "build/nope.py" in similar:
+        _fail(f"find_similar_code was {similar!r}", detail)
+
+    result = await session.call_tool("get_file", {"project": "discovery", "path": ".venv/hidden.py"})
+    denied = _require_error(result, "get_file hidden.py", detail)
+    if "excluded directory" not in denied:
+        _fail(f"get_file .venv/hidden.py was not an excluded-directory error: {denied}", detail)
+
+    result = await session.call_tool("analyze_project", {"project": "discovery", "scan_depth": 20})
+    analysis = _json_object(result, "analyze_project", detail)
+    key_files = analysis.get("key_files_analysis")
+    if not isinstance(key_files, dict):
+        _fail(f"analyze_project key_files_analysis was {key_files!r}", detail)
+    rows = key_files.get("python")
+    if not isinstance(rows, list):
+        _fail(f"analyze_project python sample was {rows!r}", detail)
+    sampled = {row.get("file") for row in rows if isinstance(row, dict)}
+    expected = {"app.py", "pkg/nested.py", "pkg/sub/deep.py"}
+    if unreadable:
+        expected.add("quiet/keep.py")
+    if sampled != expected:
+        _fail(f"analyze_project python files were {sampled!r}, not {expected!r}", detail)
+
+
+async def _exact(
+    session: ClientSession,
+    project: str,
+    detail: str,
+    pattern: str,
+    expected: list[str],
+    extra: dict[str, object],
+) -> None:
+    found = await _listed(session, project, detail, f"list_files {pattern}", {"pattern": pattern, **extra})
+    _require_lines(found, expected, f"list_files {pattern}", detail)
+
+
+async def _tool_error(session: ClientSession, name: str, arguments: dict[str, object], label: str, detail: str) -> str:
+    result = await session.call_tool(name, arguments)
+    return _require_error(result, label, detail)
+
+
+async def _open_stdio(
+    env: dict[str, str],
+    project: Path,
+    linkproj: Path,
+    unreadable: bool,
+    *,
+    respect_gitignore: bool,
+) -> None:
+    stderr_path = Path(env["MCP_TS_CACHE_DIR"]) / "stderr.txt"
+    with stderr_path.open("w", encoding="utf-8") as errlog:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=[*SERVER_ARGS, "--config", str(SMOKE_CONFIG)],
+            env=env,
+        )
+        async with (
+            stdio_client(params, errlog=errlog) as (read, write),
+            ClientSession(read, write, read_timeout_seconds=READ_TIMEOUT) as session,
+        ):
+            await session.initialize()
+            if respect_gitignore:
+                await _assert_discovery(session, linkproj, unreadable, errlog)
+                return
+            detail = _stdio_detail(errlog)
+            result = await session.call_tool("register_project_tool", {"path": str(project), "name": "discovery"})
+            _require_ok(result, "register discovery flag off", detail)
+            listed = await _listed(session, "discovery", detail, "flag off", {"pattern": "**/*"})
+            _require_membership(
+                listed,
+                present={"ignored/skip.py"},
+                absent={".venv/hidden.py", "node_modules/pkg/index.js", ".git/only.go"},
+                label="respect_gitignore false",
+                detail=detail,
+            )
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_stdio_discovery_respects_gitignore_and_excluded_dirs() -> None:
+    """One default launch and one with gitignore off. Neither binds port 8765."""
+    caches: list[str] = []
+    try:
+        with tempfile.TemporaryDirectory(prefix="mcp-ts-discovery-") as tmp:
+            project, linkproj, unreadable = _write_discovery_project(Path(tmp))
+            for respect_gitignore in (True, False):
+                env = _discovery_env(respect_gitignore=respect_gitignore)
+                caches.append(env["MCP_TS_CACHE_DIR"])
+                await _open_stdio(env, project, linkproj, unreadable, respect_gitignore=respect_gitignore)
+    finally:
+        for cache_dir in caches:
+            _remove_tree(cache_dir)

@@ -44,6 +44,8 @@ class SecurityConfig(BaseModel):
     excluded_dirs: list[str] = Field(
         default_factory=lambda: [".git", "node_modules", "__pycache__", ".venv", "venv", ".tox"]
     )
+    # Discovery skips gitignored paths when this is true. Direct reads do not.
+    respect_gitignore: bool = True
     allowed_extensions: list[str] | None = None  # None means all extensions allowed
 
 

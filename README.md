@@ -319,6 +319,7 @@ security:
     - .git
     - node_modules
     - __pycache__
+  respect_gitignore: true      # Skip gitignored paths during discovery (default: true)
   allowed_extensions:          # Optional list of allowed file extensions
     # - py
     # - js

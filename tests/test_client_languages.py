@@ -755,12 +755,21 @@ async def _assert_project_tools(
         session,
         called,
         "find_text",
-        {"project": "languages", "pattern": "secret", "file_pattern": "../*/*"},
+        {"project": "languages", "pattern": "secret", "file_pattern": "**/*"},
     )
     blob = json.dumps(_payloads(result, "find_text sibling", detail))
-    leaked = "secret-in-project" not in blob or "secret-sibling" in blob or "projbar" in blob
+    leaked = "secret-in-project" not in blob or "secret-sibling" in blob or "projbar" in blob or "foobar" in blob
     if leaked:
         _fail(f"find_text leaked a sibling or missed the project secret: {blob}", detail)
+    result = await _call(
+        session,
+        called,
+        "find_text",
+        {"project": "languages", "pattern": "secret", "file_pattern": "../*/*"},
+    )
+    escaped = _payloads(result, "find_text parent", detail)
+    if escaped:
+        _fail(f"find_text ../*/* returned a payload: {escaped!r}", detail)
     result = await _call(session, called, "get_file", {"project": "languages", "path": "bad.bin"})
     bad_bin = _require_error(result, "get_file bad.bin", detail)
     undecodable = (

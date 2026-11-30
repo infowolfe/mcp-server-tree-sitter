@@ -19,7 +19,7 @@ cache:
 
 ### Security Settings
 
-A path must stay inside the project root. `excluded_dirs` are skipped. `allowed_extensions`, when set, limits the suffix.
+A path must stay inside the project root. `excluded_dirs` are skipped by name. `respect_gitignore` defaults to true: discovery skips paths ignored by a `.gitignore` in the tree, and setting it to false puts those files back. `excluded_dirs` still apply. `allowed_extensions`, when set, limits the suffix.
 
 ```yaml
 security:
@@ -27,6 +27,7 @@ security:
     - .git
     - node_modules
     - __pycache__
+  respect_gitignore: true      # Skip gitignored paths during discovery (default: true)
   allowed_extensions:          # Optional list of allowed file extensions
     # - py
     # - js
@@ -74,6 +75,7 @@ security:
     - .cache
     - .venv
     - vendor
+  respect_gitignore: true
   allowed_extensions:
     - py
     - js
