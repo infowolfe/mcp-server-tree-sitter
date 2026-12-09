@@ -279,6 +279,8 @@ run_query(
 analyze_complexity(project="my-project", path="src/main.py")
 ```
 
+The result includes line and structure counts from the language pack, a file-level cyclomatic score, the per-routine max and average, and a separate cognitive score.
+
 ## Direct Python Usage
 
 While the primary intended use is through the MCP server, you can also use the library directly in Python code:
