@@ -4,6 +4,7 @@ Each test names the bug and the assertion that catches it. Helpers are copied
 here so this file does not import another tests module.
 """
 
+import contextlib
 import json
 import os
 import socket
@@ -22,10 +23,17 @@ from tree_sitter_language_pack import DownloadError
 from tree_sitter_language_pack import get_language as pack_get_language
 from tree_sitter_language_pack import get_parser as pack_get_parser
 
-from mcp_server_tree_sitter.api import get_language_registry, get_project_registry, get_tree_cache, register_project
+from mcp_server_tree_sitter.api import (
+    clear_cache_for,
+    get_language_registry,
+    get_project_registry,
+    get_tree_cache,
+    register_project,
+    remove_project,
+)
 from mcp_server_tree_sitter.cache.content_cache import ContentCache, _PackVersion
 from mcp_server_tree_sitter.di import get_container
-from mcp_server_tree_sitter.exceptions import LanguageNotFoundError, SecurityError
+from mcp_server_tree_sitter.exceptions import LanguageNotFoundError, ProjectError, SecurityError
 from mcp_server_tree_sitter.language import installed, registry
 from mcp_server_tree_sitter.language.query_templates import get_query_template
 from mcp_server_tree_sitter.language.registry import LanguageRegistry
@@ -37,8 +45,11 @@ from mcp_server_tree_sitter.tools import search as search_mod
 from mcp_server_tree_sitter.tools.analysis import extract_symbols, find_dependencies
 from mcp_server_tree_sitter.tools.ast_operations import get_enclosing_scope
 from mcp_server_tree_sitter.tools.search import find_similar_code, query_code, search_text
+from mcp_server_tree_sitter.utils.path import normalize_path
+from mcp_server_tree_sitter.utils.tree_sitter_helpers import parse_with_cached_tree
 
 # APL templates are registered, but the language is not in the language-pack manifest.
+
 UNLOADABLE = {"apl"}
 
 TSX_SOURCE = """function greet(name: string) {
@@ -423,8 +434,8 @@ def test_second_process_reuses_derived_results(tmp_path: Path) -> None:
     dependencies = find_dependencies(project, "demo.py", language_registry)
     complexity = analysis_module.analyze_code_complexity(project, "demo.py", language_registry)
     added = set(_result_files(cache_root)) - before
-    # Complexity stores its own function/class symbol result beside the three calls.
-    assert len(added) == 4
+    # symbols, dependencies, and complexity. Complexity does not write a second symbol entry.
+    assert len(added) == 3
     assert any(item["name"] == "greet" for item in symbols["functions"])
 
     env = os.environ.copy()
@@ -643,3 +654,61 @@ def test_tsx_parses_jsx_that_typescript_marks_as_error() -> None:
     assert "ERROR" not in _child_types(tsx_root)
     assert typescript_root.has_error is True
     assert "ERROR" in _child_types(typescript_root)
+
+
+def test_project_clear_keeps_the_other_project_caches(tmp_path: Path) -> None:
+    """A project clear drops that root and does not drop a sibling or a missing name.
+
+    Bug: clear_cache(project=...) with no file path used to drop every tree and
+    every stat note, including a sibling whose name starts with the cleared root,
+    and a missing name did that too.
+
+    Assertion: foo and foobar roots are the registered directories. After clearing
+    foo, foobar's tree remains and its stat note does not re-read. foo's tree is
+    gone and its next get reads. A missing name raises ProjectError and foobar's
+    tree remains.
+    """
+    foo_dir = tmp_path / "foo"
+    bar_dir = tmp_path / "foobar"
+    foo_dir.mkdir()
+    bar_dir.mkdir()
+    source = "def greet(name):\n    return name\n"
+    (foo_dir / "a.py").write_text(source, encoding="utf-8")
+    (bar_dir / "a.py").write_text(source, encoding="utf-8")
+    foo_name = "issue4-foo"
+    bar_name = "issue4-foobar"
+    registry = get_project_registry()
+    try:
+        foo = registry.register_project(foo_name, str(foo_dir))
+        bar = registry.register_project(bar_name, str(bar_dir))
+        assert foo.root_path == normalize_path(foo_dir)
+        assert bar.root_path == normalize_path(bar_dir)
+        language = get_language_registry().get_language("python")
+        foo_path = foo.get_file_path("a.py")
+        bar_path = bar.get_file_path("a.py")
+        parse_with_cached_tree(foo_path, "python", language)
+        parse_with_cached_tree(bar_path, "python", language)
+        tree_cache = get_tree_cache()
+        cache = get_container().content_cache
+        assert tree_cache.get(foo_path, "python") is not None
+        assert tree_cache.get(bar_path, "python") is not None
+        cache.get(foo_path, "symbols", "python", "issue4-note")
+        cache.get(bar_path, "symbols", "python", "issue4-note")
+
+        clear_cache_for(registry, tree_cache, cache, foo_name)
+
+        assert tree_cache.get(bar_path, "python") is not None
+        reads = cache.content_reads
+        cache.get(bar_path, "symbols", "python", "issue4-note")
+        assert cache.content_reads == reads
+        assert tree_cache.get(foo_path, "python") is None
+        cache.get(foo_path, "symbols", "python", "issue4-note")
+        assert cache.content_reads == reads + 1
+
+        with pytest.raises(ProjectError, match="Project 'no-such-project' not found"):
+            clear_cache_for(registry, tree_cache, cache, "no-such-project")
+        assert tree_cache.get(bar_path, "python") is not None
+    finally:
+        for name in (foo_name, bar_name):
+            with contextlib.suppress(ProjectError):
+                remove_project(name)

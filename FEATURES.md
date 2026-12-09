@@ -388,7 +388,7 @@ Based on the test results as of March 18, 2025, all critical functionality is no
 
 6. **✅ Code Complexity Analysis**
    - Complexity metrics are calculated correctly
-   - Line counts, cyclomatic complexity, and other metrics are accurate
+   - Line and structure counts come from the language pack. Cyclomatic complexity counts decision nodes, with a per-routine max and average and a separate cognitive score
 
 7. **⚠️ Similar Code Detection**
    - Command completes execution but testing did not yield results

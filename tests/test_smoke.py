@@ -44,12 +44,31 @@ def outer():
         return 1
 """
 COMPLEXITY_SOURCE = """\
+# note
 class Short:
     def method(self):
+        if True:
+            if False:
+                return 1
         return 1
 
 def after():
+    def inner():
+        if True:
+            return 2
     return 2
+
+if __name__ == "__main__":
+    after()
+"""
+SAME_ROW_JS = "class A { m() {} } function outside() {}\n"
+ARMS_JAVA = """\
+class A {
+  int f(int x) {
+    if (x > 0) { return 1; }
+    return switch (x) { case 1 -> 1; default -> 0; };
+  }
+}
 """
 DEPS_SOURCE = """\
 import numpy as np
@@ -132,6 +151,8 @@ def _write_project(parent: Path) -> Path:
     (foo / ".git" / "only.go").write_text("package only\n", encoding="utf-8")
     (foo / "alpha.py").write_text(ALPHA_SOURCE, encoding="utf-8")
     (foobar / "s.txt").write_text("secret-sibling\n", encoding="utf-8")
+    (foo / "same_row.js").write_text(SAME_ROW_JS, encoding="utf-8")
+    (foo / "arms.java").write_text(ARMS_JAVA, encoding="utf-8")
     return foo
 
 
@@ -659,8 +680,44 @@ async def _stdio_remaining(session: ClientSession, foo: Path, errlog: TextIO) ->
         {"project": "smoke_test", "file_path": "complexity.py"},
     )
     complexity = _json_object(result, "analyze_complexity", _stdio_detail(errlog))
-    if complexity.get("function_count") != 1:
-        _fail(f"function_count was {complexity.get('function_count')!r}", _stdio_detail(errlog))
+    if (
+        complexity.get("function_count") != 2
+        or complexity.get("comment_lines") != 1
+        or complexity.get("cyclomatic_complexity") != 5
+        or complexity.get("max_function_complexity") != 3
+        or complexity.get("avg_function_complexity") != 2.0
+        or complexity.get("cognitive_complexity") != 5
+    ):
+        _fail(f"complexity.py metrics were {complexity!r}", _stdio_detail(errlog))
+    result = await session.call_tool(
+        "analyze_complexity",
+        {"project": "smoke_test", "file_path": "same_row.js"},
+    )
+    same_row = _json_object(result, "analyze_complexity same_row", _stdio_detail(errlog))
+    if same_row.get("function_count") != 1:
+        _fail(f"same-row function_count was {same_row.get('function_count')!r}", _stdio_detail(errlog))
+
+    result = await session.call_tool(
+        "analyze_complexity",
+        {"project": "smoke_test", "file_path": "arms.java"},
+    )
+    arms = _json_object(result, "analyze_complexity arms", _stdio_detail(errlog))
+    expected_lines = len((foo / "arms.java").read_text(encoding="utf-8").splitlines())
+    if (
+        arms.get("function_count") != 0
+        or arms.get("class_count") != 1
+        or arms.get("line_count") != expected_lines
+        or arms.get("cyclomatic_complexity") != 4
+        or arms.get("max_function_complexity") != 4
+        or arms.get("avg_function_complexity") != 4.0
+        or arms.get("cognitive_complexity") != 3
+    ):
+        _fail(f"arms complexity was {arms!r}", _stdio_detail(errlog))
+
+    result = await session.call_tool("clear_cache", {"project": "no-such-project"})
+    missing_project = _require_error(result, "clear_cache missing project", _stdio_detail(errlog))
+    if "Project 'no-such-project' not found" not in missing_project:
+        _fail(f"missing project cleared or failed otherwise: {missing_project}", _stdio_detail(errlog))
 
     result = await session.call_tool(
         "run_query",

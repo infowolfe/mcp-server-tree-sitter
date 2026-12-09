@@ -5,7 +5,12 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
-        exclude: ^tests/fixtures/parse_failures/
+        exclude: ^tests/fixtures/(parse_failures|language_features/yaml)/
+      - id: check-yaml
+        alias: check-yaml-fixtures
+        name: check yaml (multi-document fixtures)
+        args: [--allow-multiple-documents]
+        files: ^tests/fixtures/language_features/yaml/
       - id: check-toml
       - id: check-added-large-files
       - id: check-merge-conflict

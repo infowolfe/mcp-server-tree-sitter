@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..utils.path import normalize_path
+
 # Import global_context at runtime to avoid circular imports
 from ..utils.tree_sitter_types import (
     Tree,
@@ -203,6 +205,26 @@ class TreeCache:
                     del self.cache[key]
                     if key in self.modified_trees:
                         del self.modified_trees[key]
+
+    def invalidate_project(self, root_path: Path) -> None:
+        """Drop trees whose key path is the resolved root or under it.
+
+        The path is the text between the first and last colon. Keys are
+        ``{language}:{file_path}:{mtime}``, and the path may contain a colon.
+        """
+        root = normalize_path(root_path)
+
+        def under(key: str) -> bool:
+            first = key.find(":")
+            last = key.rfind(":")
+            path = Path(key[first + 1 : last])
+            return path == root or path.is_relative_to(root)
+
+        with self.lock:
+            keys = [key for key in set(self.cache) | set(self.modified_trees) if under(key)]
+            for key in keys:
+                self.cache.pop(key, None)
+                self.modified_trees.pop(key, None)
 
 
 # The TreeCache is now initialized and managed by the DependencyContainer in di.py

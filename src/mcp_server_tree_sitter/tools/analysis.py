@@ -6,10 +6,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, cast
 
+from tree_sitter_language_pack import ProcessConfig, process
+
 from ..exceptions import SecurityError
 from ..language.query_templates import get_query_template
 from ..utils.context import MCPContext
-from ..utils.file_io import get_comment_prefix
+from ..utils.file_io import read_binary_file
 from ..utils.files import iter_files
 from ..utils.security import validate_file_access
 from ..utils.tree_sitter_helpers import (
@@ -26,25 +28,240 @@ from ..utils.tree_sitter_helpers import (
 
 logger = logging.getLogger(__name__)
 
-_COMPLEXITY_NODES = {
+_FALLBACK_SYMBOL_TYPES = ["functions", "classes", "imports"]
+
+_DEFAULT_SYMBOL_TYPES: dict[str, list[str]] = {
+    "rust": ["functions", "structs", "imports"],
+    "go": ["functions", "structs", "imports"],
+    "c": ["functions", "structs", "imports"],
+    "cpp": ["functions", "classes", "structs", "imports"],
+    "typescript": ["functions", "classes", "interfaces", "imports"],
+    "tsx": ["functions", "classes", "interfaces", "imports", "jsx"],
+    "css": ["rules", "classes"],
+    "css_modules": ["classes"],
+    "scss": ["rules", "variables"],
+    "scss_modules": ["rules", "variables"],
+    "swift": ["functions", "classes", "structs", "imports"],
+    "java": ["functions", "classes", "interfaces", "imports"],
+    "csharp": ["methods", "classes", "properties", "interfaces", "using"],
+    "kotlin": ["functions", "classes", "interfaces", "imports"],
+    "dart": ["functions", "classes", "mixins", "enums", "imports"],
+    "julia": ["functions", "modules", "structs", "imports"],
+    "apl": ["functions", "namespaces", "variables", "imports"],
+    "clojure": ["functions", "namespaces", "imports", "macros", "protocols"],
+}
+
+# A shared case, default, or wildcard node scores one higher than Go.
+# Go's default_case is a separate type and is omitted. Do not strip default by text.
+# css binary_query is not only @supports. `@media a and b` counts 1.
+# Plain `@media screen` and plain `@supports (display: grid)` have none.
+_COMPLEXITY_NODES: dict[str, list[str]] = {
     "python": [
         "if_statement",
         "for_statement",
         "while_statement",
-        "try_statement",
+        "elif_clause",
+        "except_clause",
+        "case_clause",
+        "conditional_expression",
+        "boolean_operator",
+        "if_clause",
+        "for_in_clause",
     ],
     "javascript": [
         "if_statement",
         "for_statement",
         "while_statement",
-        "try_statement",
+        "for_in_statement",
+        "catch_clause",
+        "switch_case",
+        "ternary_expression",
+        "&&",
+        "||",
+        "do_statement",
     ],
     "typescript": [
         "if_statement",
         "for_statement",
+        "for_in_statement",
         "while_statement",
-        "try_statement",
+        "catch_clause",
+        "switch_case",
+        "ternary_expression",
+        "&&",
+        "||",
+        "do_statement",
     ],
+    "tsx": [
+        "if_statement",
+        "for_statement",
+        "for_in_statement",
+        "while_statement",
+        "catch_clause",
+        "switch_case",
+        "ternary_expression",
+        "&&",
+        "||",
+        "do_statement",
+    ],
+    "go": [
+        "if_statement",
+        "for_statement",
+        "expression_case",
+        "type_case",
+        "communication_case",
+        "&&",
+        "||",
+    ],
+    "rust": [
+        "if_expression",
+        "while_expression",
+        "for_expression",
+        "loop_expression",
+        "match_arm",
+        "&&",
+        "||",
+    ],
+    "c": [
+        "if_statement",
+        "for_statement",
+        "while_statement",
+        "do_statement",
+        "case_statement",
+        "conditional_expression",
+        "&&",
+        "||",
+        "seh_except_clause",
+    ],
+    "cpp": [
+        "if_statement",
+        "for_statement",
+        "for_range_loop",
+        "while_statement",
+        "do_statement",
+        "case_statement",
+        "catch_clause",
+        "conditional_expression",
+        "seh_except_clause",
+    ],
+    "csharp": [
+        "if_statement",
+        "for_statement",
+        "foreach_statement",
+        "while_statement",
+        "do_statement",
+        "catch_clause",
+        "catch_filter_clause",
+        "switch_section",
+        "switch_expression_arm",
+        "when_clause",
+        "conditional_expression",
+        "&&",
+        "||",
+        "and_pattern",
+        "or_pattern",
+    ],
+    "java": [
+        "if_statement",
+        "for_statement",
+        "enhanced_for_statement",
+        "while_statement",
+        "do_statement",
+        "catch_clause",
+        "ternary_expression",
+        "switch_label",
+        "guard",
+        "&&",
+        "||",
+    ],
+    "kotlin": [
+        "if_expression",
+        "for_statement",
+        "while_statement",
+        "do_while_statement",
+        "catch_block",
+        "when_entry",
+        "guard_condition",
+        "conjunction_expression",
+        "disjunction_expression",
+    ],
+    "swift": [
+        "if_statement",
+        "guard_statement",
+        "for_statement",
+        "while_statement",
+        "repeat_while_statement",
+        "switch_entry",
+        "catch_block",
+        "ternary_expression",
+        "conjunction_expression",
+        "disjunction_expression",
+    ],
+    "dart": [
+        "if_statement",
+        "for_statement",
+        "while_statement",
+        "do_statement",
+        "catch_clause",
+        "conditional_expression",
+        "if_null_expression",
+        "if_element",
+        "for_element",
+        "logical_and_expression",
+        "logical_or_expression",
+        "switch_statement_case",
+        "switch_expression_case",
+    ],
+    "julia": [
+        "if_statement",
+        "elseif_clause",
+        "for_statement",
+        "while_statement",
+        "catch_clause",
+        "ternary_expression",
+        "for_clause",
+        "if_clause",
+    ],
+    "css": [
+        "supports_statement",
+        "binary_query",
+    ],
+    "css_modules": [
+        "supports_statement",
+        "binary_query",
+    ],
+    "scss": [
+        "if_statement",
+        "else_if_clause",
+        "for_statement",
+        "while_statement",
+        "supports_statement",
+        "binary_query",
+    ],
+    "scss_modules": [
+        "if_statement",
+        "else_if_clause",
+        "for_statement",
+        "while_statement",
+        "supports_statement",
+        "binary_query",
+    ],
+}
+_ROUTINE_NODES: dict[str, list[str]] = {
+    "python": ["function_definition", "lambda"],
+    "javascript": ["function_declaration", "arrow_function", "method_definition"],
+    "typescript": ["function_declaration", "arrow_function", "method_definition"],
+    "tsx": ["function_declaration", "arrow_function", "method_definition"],
+    "java": ["method_declaration"],
+    "csharp": ["method_declaration"],
+    "go": ["function_declaration", "method_declaration"],
+    "rust": ["function_item", "closure_expression"],
+    "c": ["function_definition"],
+    "cpp": ["function_definition", "lambda_expression"],
+    "kotlin": ["function_declaration"],
+    "swift": ["function_declaration"],
+    "julia": ["function_definition"],
+    "dart": ["function_body", "function_expression"],
 }
 
 
@@ -82,7 +299,8 @@ def _symbol_identity(
 ) -> str:
     material = [
         ",".join(sorted(symbol_types)),
-        "exclude_methods" if exclude_class_methods else "keep_methods",
+        # Token misses an old inclusive-row result. Do not collapse it back to exclude_methods.
+        "exclude_methods:span_exclusive" if exclude_class_methods else "keep_methods",
     ]
     for name in sorted(queries):
         material.append(name)
@@ -101,15 +319,15 @@ def _nodes_named(matches: Any, capture_name: str) -> list[Any]:
 
 def _complexity_identity(language: str, language_registry: Any) -> str:
     nodes = ",".join(_COMPLEXITY_NODES.get(language, []))
-    function_query = get_query_template(language, "functions") or ""
-    class_query = get_query_template(language, "classes") or ""
+    routines = ",".join(_ROUTINE_NODES.get(language, []))
     return _cache_identity(
         language,
         language_registry,
-        "exclude_methods",
+        "decision-nodes",
         nodes,
-        function_query,
-        class_query,
+        "routine-nodes",
+        routines,
+        language_registry.grammar_id(language),
     )
 
 
@@ -149,39 +367,7 @@ def extract_symbols(
 
     # Default symbol types if not specified
     if symbol_types is None:
-        # Language-specific defaults based on their structural elements
-        if language in {"rust", "go", "c"}:
-            symbol_types = ["functions", "structs", "imports"]
-        elif language == "cpp":
-            symbol_types = ["functions", "classes", "structs", "imports"]
-        elif language == "typescript":
-            symbol_types = ["functions", "classes", "interfaces", "imports"]
-        elif language == "tsx":
-            symbol_types = ["functions", "classes", "interfaces", "imports", "jsx"]
-        elif language == "css":
-            symbol_types = ["rules", "classes"]
-        elif language == "css_modules":
-            symbol_types = ["classes"]
-        elif language in ("scss", "scss_modules"):
-            symbol_types = ["rules", "variables"]
-        elif language == "swift":
-            symbol_types = ["functions", "classes", "structs", "imports"]
-        elif language == "java":
-            symbol_types = ["functions", "classes", "interfaces", "imports"]
-        elif language == "csharp":
-            symbol_types = ["methods", "classes", "properties", "interfaces", "using"]
-        elif language == "kotlin":
-            symbol_types = ["functions", "classes", "interfaces", "imports"]
-        elif language == "dart":
-            symbol_types = ["functions", "classes", "mixins", "enums", "imports"]
-        elif language == "julia":
-            symbol_types = ["functions", "modules", "structs", "imports"]
-        elif language == "apl":
-            symbol_types = ["functions", "namespaces", "variables", "imports"]
-        elif language == "clojure":
-            symbol_types = ["functions", "namespaces", "imports", "macros", "protocols"]
-        else:
-            symbol_types = ["functions", "classes", "imports"]
+        symbol_types = list(_DEFAULT_SYMBOL_TYPES.get(language, _FALLBACK_SYMBOL_TYPES))
 
     # Get query templates for each symbol type
     queries = {}
@@ -216,7 +402,7 @@ def extract_symbols(
         # Execute queries
         symbols: dict[str, list[dict[str, Any]]] = {}
         # Track class ranges to identify methods
-        class_ranges: list[tuple[int, int]] = []
+        class_ranges: list[tuple[tuple[int, int], tuple[int, int]]] = []
 
         # Process classes first if we need to filter out class methods
         if exclude_class_methods and "classes" in queries:
@@ -230,12 +416,18 @@ def extract_symbols(
             process_symbol_matches(class_matches, "classes", symbols, source_bytes)
 
             # The stored class symbol is the name. The class node's span is the
-            # range that contains its methods. A fixed 30 lines from the name
-            # hides the next top-level function and keeps methods past that guess.
+            # range that contains its methods. The end point is exclusive, so a
+            # top-level function on that point is kept.
             class_nodes = _nodes_named(class_matches, "class.def")
             if not class_nodes:
                 class_nodes = _nodes_named(class_matches, "class.body")
-            class_ranges.extend((node.start_point[0], node.end_point[0]) for node in class_nodes)
+            class_ranges.extend(
+                (
+                    (node.start_point[0], node.start_point[1]),
+                    (node.end_point[0], node.end_point[1]),
+                )
+                for node in class_nodes
+            )
 
         # Now process all symbol types
         for symbol_type, query_string in queries.items():
@@ -269,7 +461,7 @@ def process_symbol_matches(
     symbol_type: str,
     symbols_dict: dict[str, list[dict[str, Any]]],
     source_bytes: bytes,
-    class_ranges: list[tuple[int, int]] | None = None,
+    class_ranges: list[tuple[tuple[int, int], tuple[int, int]]] | None = None,
 ) -> None:
     """Process matches from a query and extract symbols.
 
@@ -282,10 +474,10 @@ def process_symbol_matches(
     """
 
     # Helper function to check if a node is inside a class
-    def is_inside_class(node_row: int) -> bool:
+    def is_inside_class(point: tuple[int, int]) -> bool:
         if not class_ranges:
             return False
-        return any(start_row <= node_row <= end_row for start_row, end_row in class_ranges)
+        return any(start <= point < end for start, end in class_ranges)
 
     # Track functions that should be filtered out (methods inside classes)
     filtered_methods: list[int] = []
@@ -295,7 +487,7 @@ def process_symbol_matches(
         safe_node = ensure_node(node)
 
         # Skip methods inside classes if processing functions with class ranges
-        if class_ranges is not None and is_inside_class(safe_node.start_point[0]):
+        if class_ranges is not None and is_inside_class((safe_node.start_point[0], safe_node.start_point[1])):
             filtered_methods.append(safe_node.start_point[0])
             return
 
@@ -670,6 +862,76 @@ def find_dependencies(
         raise ValueError(f"Error finding dependencies in {file_path}: {e}") from e
 
 
+# StructureKind names from tree-sitter-language-pack. Not grammar node types.
+_PACK_CLASS_KINDS = frozenset({"class", "struct", "interface", "trait", "enum"})
+_PACK_METHOD_OWNERS = _PACK_CLASS_KINDS | {"impl"}
+
+
+def _structure_kind(kind: object) -> str:
+    return str(kind).lower()
+
+
+def _count_pack_structure(items: list[Any], inside_type: bool = False) -> tuple[int, int]:
+    """Count pack functions and types.
+
+    A function the pack nested in a type or impl is a method. Kind names come
+    from the pack's StructureKind, not from a grammar node-type list.
+    """
+    functions = 0
+    types = 0
+    for item in items:
+        kind = _structure_kind(item.kind)
+        if kind in _PACK_CLASS_KINDS:
+            types += 1
+        elif kind == "function" and not inside_type:
+            functions += 1
+        child_functions, child_types = _count_pack_structure(
+            list(item.children),
+            inside_type or kind in _PACK_METHOD_OWNERS,
+        )
+        functions += child_functions
+        types += child_types
+    return functions, types
+
+
+def _walk_complexity(
+    node: Any,
+    decision_types: frozenset[str],
+    routine_types: frozenset[str],
+    nesting_depth: int,
+    counters: list[int],
+    scores: list[int],
+) -> tuple[int, int]:
+    """Count file decisions and cognitive cost, scoring the innermost routine."""
+    safe_node = ensure_node(node)
+    is_routine = safe_node.type in routine_types and safe_node.child_count > 0
+    if is_routine:
+        counters.append(0)
+    is_decision = safe_node.type in decision_types
+    decisions = 0
+    cognitive = 0
+    if is_decision:
+        decisions = 1
+        cognitive = 1 + nesting_depth
+        if counters:
+            counters[-1] += 1
+    child_depth = nesting_depth + 1 if is_decision else nesting_depth
+    for child in safe_node.children:
+        child_decisions, child_cognitive = _walk_complexity(
+            child,
+            decision_types,
+            routine_types,
+            child_depth,
+            counters,
+            scores,
+        )
+        decisions += child_decisions
+        cognitive += child_cognitive
+    if is_routine:
+        scores.append(1 + counters.pop())
+    return decisions, cognitive
+
+
 def analyze_code_complexity(
     project: Any,
     file_path: str,
@@ -677,13 +939,11 @@ def analyze_code_complexity(
 ) -> dict[str, Any]:
     """Analyze code complexity.
 
-    Args:
-        project: Project object
-        file_path: Path to the file relative to project root
-        language_registry: Language registry object
-
-    Returns:
-        Complexity metrics
+    Line and structure counts come from the language pack. cyclomatic_complexity
+    is one plus the file decision-node count. max_function_complexity and
+    avg_function_complexity are routine scores. cognitive_complexity is the
+    nesting-weighted decision sum. A language with no listed decision nodes
+    does not walk and still returns cyclomatic_complexity 1.
     """
     abs_path = project.get_file_path(file_path)
 
@@ -701,68 +961,55 @@ def analyze_code_complexity(
     if cached is not None:
         return cast("dict[str, Any]", cached)
 
-    # Parse file
     try:
-        # Get language object
-        language_obj = language_registry.get_language(language)
-        safe_lang = ensure_language(language_obj)
-
-        # Parse with cached tree
-        tree, source_bytes = parse_with_cached_tree(abs_path, language, safe_lang)
-
-        # Calculate basic metrics from the same bytes the tree came from.
-        lines = source_bytes.decode("utf-8").splitlines()
-
-        line_count = len(lines)
-        empty_lines = sum(1 for line in lines if line.strip() == "")
-        comment_lines = 0
-
-        # Language-specific comment detection using utility
-        comment_prefix = get_comment_prefix(language)
-        if comment_prefix:
-            # Count comments for text lines
-            comment_lines = sum(1 for line in lines if line.strip().startswith(comment_prefix))
-
-        # Get function and class definitions, excluding methods from count
-        symbols = extract_symbols(
-            project,
-            file_path,
-            language_registry,
-            ["functions", "classes"],
-            exclude_class_methods=True,
-            source_bytes=source_bytes,
-            tree=tree,
+        source_bytes = read_binary_file(abs_path)
+        processed = process(
+            source_bytes.decode("utf-8"),
+            ProcessConfig(
+                language=language_registry.grammar_id(language),
+                structure=True,
+                imports=False,
+                exports=False,
+                comments=False,
+                symbols=False,
+                diagnostics=False,
+                docstrings=False,
+            ),
         )
-        function_count = len(symbols.get("functions", []))
-        class_count = len(symbols.get("classes", []))
+        metrics = processed.metrics
+        if metrics is None:
+            raise ValueError(f"Language pack returned no metrics for {file_path}")
 
-        # Calculate cyclomatic complexity using AST
-        cyclomatic_complexity = 1  # Base complexity
-
-        if language in _COMPLEXITY_NODES:
-            # Count decision points
-            decision_types = _COMPLEXITY_NODES[language]
-
-            def count_nodes(node: Any, types: list[str]) -> int:
-                safe_node = ensure_node(node)
-                count = 0
-                if safe_node.type in types:
-                    count += 1
-
-                for child in safe_node.children:
-                    count += count_nodes(child, types)
-
-                return count
-
-            cyclomatic_complexity += count_nodes(tree.root_node, decision_types)
-
-        # Calculate maintainability metrics
-        code_lines = line_count - empty_lines - comment_lines
+        function_count, class_count = _count_pack_structure(list(processed.structure))
+        line_count = metrics.total_lines
+        comment_lines = metrics.comment_lines
+        empty_lines = metrics.blank_lines
+        code_lines = metrics.code_lines
         comment_ratio = comment_lines / line_count if line_count > 0 else 0
-
-        # Estimate average function length
         avg_func_lines = float(code_lines / function_count if function_count > 0 else code_lines)
-
+        cyclomatic_complexity = 1
+        max_function_complexity = 0
+        avg_function_complexity = 0.0
+        cognitive_complexity = 0
+        decision_types = _COMPLEXITY_NODES.get(language)
+        if decision_types:
+            tree = _tree_for_bytes(abs_path, language, source_bytes)
+            if tree is None:
+                parser = create_parser(language_registry.get_language(language))
+                tree = parse_source(source_bytes, parser)
+            scores: list[int] = []
+            decisions, cognitive_complexity = _walk_complexity(
+                tree.root_node,
+                frozenset(decision_types),
+                frozenset(_ROUTINE_NODES.get(language, [])),
+                0,
+                [],
+                scores,
+            )
+            cyclomatic_complexity += decisions
+            if scores:
+                max_function_complexity = max(scores)
+                avg_function_complexity = round(sum(scores) / len(scores), 2)
         result = {
             "line_count": line_count,
             "code_lines": code_lines,
@@ -773,6 +1020,9 @@ def analyze_code_complexity(
             "class_count": class_count,
             "avg_function_lines": round(avg_func_lines, 2),
             "cyclomatic_complexity": cyclomatic_complexity,
+            "max_function_complexity": max_function_complexity,
+            "avg_function_complexity": avg_function_complexity,
+            "cognitive_complexity": cognitive_complexity,
             "language": language,
         }
         _disk_cache().put(source_bytes, "complexity", language, identity, result)

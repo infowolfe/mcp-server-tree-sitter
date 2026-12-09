@@ -50,69 +50,6 @@ def get_file_content_and_lines(path: str | Path) -> tuple[bytes, list[str]]:
     return binary_content, text_lines
 
 
-def is_line_comment(line: str, comment_prefix: str) -> bool:
-    """Check if a line is a comment.
-
-    Args:
-        line: The line to check
-        comment_prefix: Comment prefix character(s)
-
-    Returns:
-        True if the line is a comment
-    """
-    return line.strip().startswith(comment_prefix)
-
-
-def count_comment_lines(lines: list[str], comment_prefix: str) -> int:
-    """Count comment lines in a file.
-
-    Args:
-        lines: List of lines to check
-        comment_prefix: Comment prefix character(s)
-
-    Returns:
-        Number of comment lines
-    """
-    return sum(1 for line in lines if is_line_comment(line, comment_prefix))
-
-
-def get_comment_prefix(language: str) -> str | None:
-    """Get the comment prefix for a language.
-
-    Args:
-        language: Language identifier
-
-    Returns:
-        Comment prefix or None if unknown
-    """
-    # Language-specific comment detection
-    comment_starters = {
-        "python": "#",
-        "javascript": "//",
-        "typescript": "//",
-        "java": "//",
-        "c": "//",
-        "cpp": "//",
-        "go": "//",
-        "ruby": "#",
-        "rust": "//",
-        "php": "//",
-        "swift": "//",
-        "kotlin": "//",
-        "scala": "//",
-        "bash": "#",
-        "shell": "#",
-        "yaml": "#",
-        "html": "<!--",
-        "css": "/*",
-        "scss": "//",
-        "sass": "//",
-        "sql": "--",
-    }
-
-    return comment_starters.get(language)
-
-
 def parse_file_with_encoding(path: str | Path, encoding: str = "utf-8") -> tuple[bytes, list[str]]:
     """Parse a file with explicit encoding handling, returning both binary and text.
 

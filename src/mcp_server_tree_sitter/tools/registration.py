@@ -661,10 +661,10 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
     def clear_cache(project: str | None = None, file_path: str | None = None) -> dict[str, str]:
         """Clear cached parses and content-cache state.
 
-        A file drops that file's parse trees and its stat note. A project has
-        no path index, so that call clears every parse tree, every stat note,
-        and the shared result files. The same full clear runs when both
-        arguments are omitted.
+        A file drops that file's stat note and every tree entry whose key
+        contains that path string. A project drops trees and stat notes under
+        that project's resolved root and leaves result files. No arguments
+        drops every tree, every note, and the result files.
 
         Args:
             project: Optional project to clear cache for
@@ -673,25 +673,9 @@ def register_tools(mcp_server: Any, container: DependencyContainer) -> None:
         Returns:
             Status message
         """
-        if project and file_path:
-            # Clear cache for specific file
-            project_obj = project_registry.get_project(project)
-            abs_path = project_obj.get_file_path(file_path)
-            tree_cache.invalidate(abs_path)
-            container.content_cache.invalidate(abs_path)
-            message = f"Cache cleared for {file_path} in project {project}"
-        elif project:
-            # No direct way to clear by project, so invalidate entire cache
-            tree_cache.invalidate()
-            container.content_cache.invalidate()
-            message = f"Cache cleared for project {project}"
-        else:
-            # Clear entire cache
-            tree_cache.invalidate()
-            container.content_cache.invalidate()
-            message = "All caches cleared"
+        from ..api import clear_cache_for
 
-        return {"status": "success", "message": message}
+        return clear_cache_for(project_registry, tree_cache, container.content_cache, project, file_path)
 
     # Debug Tools
     @mcp_server.tool()
@@ -838,6 +822,8 @@ def _register_prompts(mcp_server: Any, container: DependencyContainer) -> None:
             - Classes: {complexity["class_count"]}
             - Avg. function length: {complexity["avg_function_lines"]} lines
             - Cyclomatic complexity: {complexity["cyclomatic_complexity"]}
+            - Max function complexity: {complexity["max_function_complexity"]}
+            - Cognitive complexity: {complexity["cognitive_complexity"]}
             """
         except Exception:
             complexity_info = ""

@@ -229,7 +229,7 @@ def _specs() -> tuple[_Spec, ...]:
             scope_name="greet",
             template="functions",
             capture="function.name",
-            complexity=(1, 0),
+            complexity=(0, 0),
         ),
         _Spec(
             "kotlin",
@@ -267,7 +267,7 @@ def _specs() -> tuple[_Spec, ...]:
             symbol_name="greet",
             template="functions",
             capture="function.name",
-            complexity=(1, 0),
+            complexity=(0, 0),
         ),
         _Spec(
             "css",
@@ -279,7 +279,7 @@ def _specs() -> tuple[_Spec, ...]:
             symbol_name="greet",
             template="classes",
             capture="class.name",
-            complexity=(0, 1),
+            complexity=(0, 0),
         ),
         _Spec(
             "css_modules",
@@ -291,7 +291,7 @@ def _specs() -> tuple[_Spec, ...]:
             symbol_name="greet",
             template="classes",
             capture="class.name",
-            complexity=(0, 1),
+            complexity=(0, 0),
         ),
         _Spec(
             "scss",
@@ -1006,9 +1006,14 @@ async def _exercise(session: ClientSession, project: Path, errlog: TextIO) -> No
     if "No query templates" not in ruby_error:
         _fail(f"ruby symbols failed for another reason: {ruby_error}", detail)
     result = await _call(session, called, "analyze_complexity", {"project": "languages", "file_path": "app.rb"})
-    ruby_complexity = _require_error(result, "analyze_complexity ruby", detail)
-    if "No query templates" not in ruby_complexity:
-        _fail(f"ruby complexity failed for another reason: {ruby_complexity}", detail)
+    ruby_complexity = _json_object(result, "analyze_complexity ruby", detail)
+    ruby_lines = len((project / "app.rb").read_text(encoding="utf-8").splitlines())
+    if (
+        ruby_complexity.get("language") != "ruby"
+        or ruby_complexity.get("line_count") != ruby_lines
+        or ruby_complexity.get("cyclomatic_complexity") != 1
+    ):
+        _fail(f"ruby complexity was {ruby_complexity!r}", detail)
     result = await _call(session, called, "get_dependencies", {"project": "languages", "file_path": "App.cs"})
     csharp_dependencies = _require_error(result, "get_dependencies csharp", detail)
     if (

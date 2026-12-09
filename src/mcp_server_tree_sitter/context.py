@@ -8,6 +8,7 @@ components while supporting dependency injection.
 from typing import Any
 
 # Import logging from bootstrap package
+from .api import clear_cache_for
 from .bootstrap import get_logger, update_log_levels
 from .cache.parser_cache import TreeCache
 from .config import ConfigurationManager, ServerConfig
@@ -72,22 +73,18 @@ class ServerContext:
     def clear_cache(self, project: str | None = None, file_path: str | None = None) -> dict[str, str]:
         """Clear cached parses and content-cache state.
 
-        A file drops that file's parse trees and its stat note. Any other call
-        drops every parse tree, every stat note, and the shared result files.
+        A file drops that file's stat note and every tree entry whose key
+        contains that path string. A project drops trees and stat notes under
+        that project's resolved root and leaves result files. No arguments
+        drops every tree, every note, and the result files.
         """
-        if project and file_path:
-            # Get file path
-            project_obj = self.project_registry.get_project(project)
-            abs_path = project_obj.get_file_path(file_path)
-
-            # Clear cache
-            self.tree_cache.invalidate(abs_path)
-            self.content_cache.invalidate(abs_path)
-            return {"status": "success", "message": f"Cache cleared for {file_path} in {project}"}
-        # Clear all
-        self.tree_cache.invalidate()
-        self.content_cache.invalidate()
-        return {"status": "success", "message": "Cache cleared"}
+        return clear_cache_for(
+            self.project_registry,
+            self.tree_cache,
+            self.content_cache,
+            project,
+            file_path,
+        )
 
     # Configuration management methods
     def configure(

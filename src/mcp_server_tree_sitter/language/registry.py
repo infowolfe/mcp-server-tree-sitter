@@ -149,6 +149,14 @@ class LanguageRegistry:
             return ext
         return None
 
+    def grammar_id(self, language_name: str) -> str:
+        """Return the language-pack id for a public language name.
+
+        Compound names such as css_modules parse as the pack id. Every other
+        name is already a pack id.
+        """
+        return _PARSE_ALIASES.get(language_name, language_name)
+
     def extensions_for_language(self, language_name: str) -> list[str]:
         """Return suffixes that map to this language id.
 

@@ -84,26 +84,48 @@ def remove_project(name: str) -> dict[str, str]:
     return {"status": "success", "message": f"Project '{name}' removed"}
 
 
-def clear_cache(project: str | None = None, file_path: str | None = None) -> dict[str, str]:
+def clear_cache_for(
+    registry: Any,
+    tree_cache: Any,
+    content_cache: Any,
+    project: str | None = None,
+    file_path: str | None = None,
+) -> dict[str, str]:
     """Clear cached parses and content-cache state.
 
-    A file drops that file's parse trees and its stat note. Any other call
-    drops every parse tree, every stat note, and the shared result files.
+    A file drops that file's stat note and every tree entry whose key
+    contains that path string. A project drops trees and stat notes under
+    that project's resolved root and leaves result files. No arguments
+    drops every tree, every note, and the result files.
     """
-    tree_cache = get_tree_cache()
-    content_cache = get_container().content_cache
-
     if project and file_path:
-        # Get file path
-        project_registry = get_project_registry()
-        project_obj = project_registry.get_project(project)
+        project_obj = registry.get_project(project)
         abs_path = project_obj.get_file_path(file_path)
-
-        # Clear cache
         tree_cache.invalidate(abs_path)
         content_cache.invalidate(abs_path)
         return {"status": "success", "message": f"Cache cleared for {file_path} in {project}"}
-    # Clear all
+    if project:
+        project_obj = registry.get_project(project)
+        tree_cache.invalidate_project(project_obj.root_path)
+        content_cache.invalidate_project(project_obj.root_path)
+        return {"status": "success", "message": f"Cache cleared for project {project}"}
     tree_cache.invalidate()
     content_cache.invalidate()
     return {"status": "success", "message": "Cache cleared"}
+
+
+def clear_cache(project: str | None = None, file_path: str | None = None) -> dict[str, str]:
+    """Clear cached parses and content-cache state.
+
+    A file drops that file's stat note and every tree entry whose key
+    contains that path string. A project drops trees and stat notes under
+    that project's resolved root and leaves result files. No arguments
+    drops every tree, every note, and the result files.
+    """
+    return clear_cache_for(
+        get_project_registry(),
+        get_tree_cache(),
+        get_container().content_cache,
+        project,
+        file_path,
+    )

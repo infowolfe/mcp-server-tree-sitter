@@ -120,6 +120,18 @@ class ContentCache:
         if file_path is None:
             self._delete_results()
 
+    def invalidate_project(self, root_path: Path) -> None:
+        """Drop stat notes at the real path of ``root_path`` and under it.
+
+        Result files stay. They are named by content, and there is no path index.
+        """
+        root_text = os.path.realpath(root_path)
+        root = Path(root_text)
+        with self._lock:
+            doomed = [key for key in self._notes if key == root_text or Path(key).is_relative_to(root)]
+            for key in doomed:
+                del self._notes[key]
+
     def get(
         self,
         file_path: Path,
