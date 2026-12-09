@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+### Fixed
+
+- Cap `tree-sitter-language-pack` below 2. 2.1.0 removed `get_parser` and the `ProcessConfig` flags this package calls, so an unlocked wheel install failed before publish.
+
 ## 0.9.0
 
 ### Added

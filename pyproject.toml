@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tree-sitter-mcp-ng"
-version = "0.9.0"
+version = "0.9.1"
 description = "MCP Server for Tree-sitter code analysis"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,7 +30,7 @@ dependencies = [
     "uvicorn>=0.30",
     "mcp[cli]>=1.23.0,<2",
     "tree-sitter>=0.26,<0.27",
-    "tree-sitter-language-pack>=1.21.0",
+    "tree-sitter-language-pack>=1.21.0,<2",
     "pyyaml>=6.0",
     "pydantic>=2.0.0",
     "pathspec>=1.1.1",
